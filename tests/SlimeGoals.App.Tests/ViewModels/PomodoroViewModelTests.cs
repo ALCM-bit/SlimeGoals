@@ -199,6 +199,10 @@ public class PomodoroViewModelTests
         await vm.StartCommand.ExecuteAsync(null);
         vm.Error.Should().Be("O bloco deve ter de 1 min a 4 h.");
 
+        vm.Blocks[1].MinutesInput = 90; // 1 h 30 no total, mas o campo de minutos vai até 59
+        await vm.StartCommand.ExecuteAsync(null);
+        vm.Error.Should().Be("Os minutos vão de 0 a 59.");
+
         (await _sessions.GetAsync()).Should().BeNull();
         vm.IsPreparing.Should().BeTrue();
     }
@@ -456,6 +460,11 @@ public class PomodoroViewModelTests
         (vm.ReviewHoursInput, vm.ReviewMinutesInput) = (24, 1);
         await vm.ConfirmReviewCommand.ExecuteAsync(null);
         (vm.IsReviewing, vm.Error).Should().Be((true, "Valor fora do limite."));
+        _checkins.All.Should().BeEmpty();
+
+        (vm.ReviewHoursInput, vm.ReviewMinutesInput, vm.ReviewSecondsInput) = (0, 90, 0);
+        await vm.ConfirmReviewCommand.ExecuteAsync(null);
+        (vm.IsReviewing, vm.Error).Should().Be((true, "Os minutos vão de 0 a 59."));
         _checkins.All.Should().BeEmpty();
 
         (vm.ReviewHoursInput, vm.ReviewMinutesInput, vm.ReviewSecondsInput) = (0, 30, 0);

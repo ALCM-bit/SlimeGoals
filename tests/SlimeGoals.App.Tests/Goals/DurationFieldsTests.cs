@@ -36,4 +36,14 @@ public class DurationFieldsTests
         DurationFields.Seconds(decimal.MinValue, null, null).Should().Be(-1_000_000_000);
         DurationFields.Seconds(1_000_000, null, null).Should().Be(1_000_000_000);
     }
+
+    [Theory]
+    [InlineData(null, null, null)]
+    [InlineData(59.0, 59.0, null)]
+    [InlineData(0.0, 0.0, null)]
+    [InlineData(60.0, null, "Os minutos vão de 0 a 59.")]
+    [InlineData(90.0, 75.0, "Os minutos vão de 0 a 59.")]
+    [InlineData(null, 60.0, "Os segundos vão de 0 a 59.")]
+    public void RangeError_refuses_minutes_and_seconds_above_59(double? minutes, double? seconds, string? expected) =>
+        DurationFields.RangeError((decimal?)minutes, (decimal?)seconds).Should().Be(expected);
 }

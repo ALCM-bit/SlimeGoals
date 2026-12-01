@@ -514,6 +514,22 @@ public class TodayPageViewModelTests
         _checkins.All.Last().Amount.Should().Be(1500);
     }
 
+    // O NumericUpDown com Maximum="59" cortava o dígito: "90" virava 9 min sem aviso. Agora o campo aceita e o painel recusa.
+    [Fact]
+    public async Task Panel_refuses_minutes_above_59_instead_of_registering_another_value()
+    {
+        await Create("Estudar", Measure.Duration, 7200);
+        var page = await Loaded();
+        var card = Card(page, "Estudar");
+
+        page.OpenPanelCommand.Execute(card);
+        card.PanelMinutesInput = 90;
+        await page.ConfirmPanelCommand.ExecuteAsync(card);
+
+        (card.PanelError, card.IsPanelOpen).Should().Be(("Os minutos vão de 0 a 59.", true));
+        _checkins.All.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Panel_removes_30_minutes_from_duration_goal()
     {
@@ -1501,6 +1517,38 @@ public class TodayPageViewModelTests
         var card = Card(page, "Estudar");
         (card.ChunksHeader, card.Chunks.Any(c => c.IsEditing)).Should().Be((Dur("Hoje · 32 min"), false));
         Rows(card).Should().Contain(("Inglês 2", Dur("20 min")));
+    }
+
+    [Fact]
+    public async Task Save_chunk_refuses_seconds_above_59()
+    {
+        await StudyWithRecordsAsync();
+        var page = await Loaded();
+        var english = Card(page, "Estudar").Chunks[1];
+        page.EditChunkCommand.Execute(english);
+        english.SecondsInput = 75;
+
+        await page.SaveChunkCommand.ExecuteAsync(english);
+
+        (english.Error, english.IsEditing).Should().Be(("Os segundos vão de 0 a 59.", true));
+        Rows(Card(page, "Estudar")).Should().Contain(("Inglês", Dur("25 min")));
+    }
+
+    [Fact]
+    public async Task Register_stopped_timer_refuses_minutes_above_59()
+    {
+        await Create("Estudar", Measure.Duration, 3600);
+        var page = await Loaded();
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await page.StopTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        var stopped = Card(page, "Estudar");
+        stopped.StoppedMinutesInput = 120;
+
+        await page.RegisterTimerCommand.ExecuteAsync(stopped);
+
+        (stopped.PanelError, stopped.IsTimerStopped).Should().Be(("Os minutos vão de 0 a 59.", true));
+        _checkins.All.Should().BeEmpty();
     }
 
     [Fact]

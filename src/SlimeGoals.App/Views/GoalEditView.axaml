@@ -90,7 +90,7 @@
             <TextBlock Classes="field-label" Text="Alvo" />
             <StackPanel Classes="field-row">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <NumericUpDown Value="{Binding TargetInput}" Minimum="1" Maximum="9999" Increment="1" FormatString="0"
+                <NumericUpDown Value="{Binding TargetInput}" Minimum="1" Increment="1" FormatString="0"
                                Width="130" AutomationProperties.Name="Alvo" />
                 <TextBox Text="{Binding Unit}" MaxLength="{x:Static validation:GoalValidator.MaxUnitLength}" Width="150" PlaceholderText="Ex.: copos"
                          AutomationProperties.Name="Unidade" />
@@ -108,10 +108,10 @@
             <!-- Como o alvo de quantidade: no layout estreito o "por dia" desce para a linha de baixo -->
             <StackPanel Classes="field-row">
               <StackPanel Orientation="Horizontal" Spacing="10">
-                <NumericUpDown Value="{Binding DurationHoursInput}" Minimum="0" Maximum="168" Increment="1" FormatString="0"
+                <NumericUpDown Value="{Binding DurationHoursInput}" Minimum="0" Increment="1" FormatString="0"
                                Width="110" AutomationProperties.Name="Horas" />
                 <TextBlock Text="h" VerticalAlignment="Center" />
-                <NumericUpDown Value="{Binding DurationMinutesInput}" Minimum="0" Maximum="59" Increment="1" FormatString="0"
+                <NumericUpDown Value="{Binding DurationMinutesInput}" Minimum="0" Increment="1" FormatString="0"
                                Width="110" AutomationProperties.Name="Minutos" />
                 <TextBlock Text="min" VerticalAlignment="Center" />
               </StackPanel>
@@ -194,10 +194,10 @@
           <StackPanel Classes="field">
             <TextBlock Classes="field-label" Text="Lembrar a cada" />
             <StackPanel Orientation="Horizontal" Spacing="10">
-              <NumericUpDown Value="{Binding ReminderHoursInput}" Minimum="0" Maximum="24" Increment="1" FormatString="0"
+              <NumericUpDown Value="{Binding ReminderHoursInput}" Minimum="0" Increment="1" FormatString="0"
                              Width="110" AutomationProperties.Name="Lembrar a cada, horas" />
               <TextBlock Text="h" VerticalAlignment="Center" />
-              <NumericUpDown Value="{Binding ReminderMinutesInput}" Minimum="0" Maximum="59" Increment="1" FormatString="0"
+              <NumericUpDown Value="{Binding ReminderMinutesInput}" Minimum="0" Increment="1" FormatString="0"
                              Width="110" AutomationProperties.Name="Lembrar a cada, minutos" />
               <TextBlock Text="min" VerticalAlignment="Center" />
             </StackPanel>

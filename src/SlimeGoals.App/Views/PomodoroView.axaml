@@ -98,17 +98,17 @@
           </StackPanel>
           <WrapPanel ItemSpacing="16" LineSpacing="12">
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <NumericUpDown Value="{Binding ReviewHoursInput}" Minimum="0" Maximum="24" Increment="1"
+              <NumericUpDown Value="{Binding ReviewHoursInput}" Minimum="0" Increment="1"
                              FormatString="0" Width="110" AutomationProperties.Name="Horas do último trecho" />
               <TextBlock Text="h" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <NumericUpDown Value="{Binding ReviewMinutesInput}" Minimum="0" Maximum="59" Increment="1"
+              <NumericUpDown Value="{Binding ReviewMinutesInput}" Minimum="0" Increment="1"
                              FormatString="0" Width="110" AutomationProperties.Name="Minutos do último trecho" />
               <TextBlock Text="min" VerticalAlignment="Center" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="8">
-              <NumericUpDown Value="{Binding ReviewSecondsInput}" Minimum="0" Maximum="59" Increment="1"
+              <NumericUpDown Value="{Binding ReviewSecondsInput}" Minimum="0" Increment="1"
                              FormatString="0" Width="110" AutomationProperties.Name="Segundos do último trecho" />
               <TextBlock Text="s" VerticalAlignment="Center" />
             </StackPanel>
@@ -178,12 +178,12 @@
                           <StackPanel Spacing="12">
                             <WrapPanel ItemSpacing="16" LineSpacing="12">
                               <StackPanel Orientation="Horizontal" Spacing="8">
-                                <NumericUpDown Value="{Binding HoursInput}" Minimum="0" Maximum="4" Increment="1"
+                                <NumericUpDown Value="{Binding HoursInput}" Minimum="0" Increment="1"
                                                FormatString="0" Width="110" AutomationProperties.Name="Horas do bloco" />
                                 <TextBlock Text="h" VerticalAlignment="Center" />
                               </StackPanel>
                               <StackPanel Orientation="Horizontal" Spacing="8">
-                                <NumericUpDown Value="{Binding MinutesInput}" Minimum="0" Maximum="59" Increment="1"
+                                <NumericUpDown Value="{Binding MinutesInput}" Minimum="0" Increment="1"
                                                FormatString="0" Width="110" AutomationProperties.Name="Minutos do bloco" />
                                 <TextBlock Text="min" VerticalAlignment="Center" />
                               </StackPanel>
@@ -207,7 +207,7 @@
                 <StackPanel Orientation="Horizontal" Spacing="12">
                   <TextBlock Text="Repetir" VerticalAlignment="Center" />
                   <StackPanel Orientation="Horizontal" Spacing="8">
-                    <NumericUpDown Value="{Binding RepeatInput}" Minimum="1" Maximum="10" Increment="1"
+                    <NumericUpDown Value="{Binding RepeatInput}" Minimum="1" Increment="1"
                                    FormatString="0" Width="110" AutomationProperties.Name="Repetir quantas vezes" />
                     <TextBlock Text="{Binding RepeatUnitText}" VerticalAlignment="Center" />
                   </StackPanel>
