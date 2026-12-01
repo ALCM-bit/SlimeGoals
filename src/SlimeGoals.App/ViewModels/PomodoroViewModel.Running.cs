@@ -24,8 +24,10 @@ public sealed partial class PomodoroViewModel
     private PendingCut _pendingCut;
     private bool _acting;
 
-    /// <summary>O que fecha o foco aberto: o toque no fim do bloco e o ⏭ avançam; o ✕ encerra.</summary>
-    private enum PendingCut { Advance, End }
+    /// <summary>
+    /// O que fecha o foco aberto: o toque no fim do bloco e o ⏭ avançam; o ✕ encerra, contando o foco aberto ou não.
+    /// </summary>
+    private enum PendingCut { Advance, End, EndWithoutFocus }
 
     /// <summary>Os blocos da rodada atual.</summary>
     [ObservableProperty] public partial IReadOnlyList<FocusDotViewModel> Dots { get; set; } = [];
@@ -192,6 +194,22 @@ public sealed partial class PomodoroViewModel
         return ActAsync(() => CutAsync(PendingCut.End));
     }
 
+    /// <summary>No foco, a confirmação do ✕ também oferece encerrar sem contar o trecho aberto (spec Pomodoro §4.2).</summary>
+    public bool CanEndWithoutFocus => IsFocusBlock;
+
+    /// <summary>
+    /// "Encerrar sem contar este foco": descarta o trecho aberto, sem conferência. Os trechos já cortados ficam; se nada
+    /// ficou, a página volta ao preparo em vez de mostrar um fim com 0 min.
+    /// </summary>
+    [RelayCommand(CanExecute = nameof(CanAct))]
+    private Task EndWithoutFocusAsync()
+    {
+        if (!CanAct || !CanEndWithoutFocus)
+            return Task.CompletedTask;
+        IsConfirmingEnd = false;
+        return ActAsync(() => RunCutAsync(PendingCut.EndWithoutFocus, reviewedSeconds: null));
+    }
+
     /// <summary>Grava o trecho conferido e segue com o que a pessoa tinha pedido (avançar ou encerrar).</summary>
     [RelayCommand(CanExecute = nameof(CanAct))]
     private Task ConfirmReviewAsync()
@@ -338,6 +356,7 @@ public sealed partial class PomodoroViewModel
         AdvanceCommand.NotifyCanExecuteChanged();
         SkipCommand.NotifyCanExecuteChanged();
         ConfirmEndCommand.NotifyCanExecuteChanged();
+        EndWithoutFocusCommand.NotifyCanExecuteChanged();
         ConfirmReviewCommand.NotifyCanExecuteChanged();
         PauseResumeCommand.NotifyCanExecuteChanged();
         SwitchTaskCommand.NotifyCanExecuteChanged();
@@ -365,11 +384,16 @@ public sealed partial class PomodoroViewModel
             FocusSummary? summary;
             try
             {
-                // Como o ■ do cronômetro: o nome digitado e não confirmado vale para o trecho que fecha agora.
-                await SaveTypedTaskAsync();
-                summary = cut == PendingCut.Advance
-                    ? await _focus.AdvanceAsync(reviewedSeconds)
-                    : await _focus.EndAsync(reviewedSeconds);
+                // Como o ■ do cronômetro: o nome digitado e não confirmado vale para o trecho que fecha agora. O trecho
+                // descartado não precisa dele.
+                if (cut != PendingCut.EndWithoutFocus)
+                    await SaveTypedTaskAsync();
+                summary = cut switch
+                {
+                    PendingCut.Advance => await _focus.AdvanceAsync(reviewedSeconds),
+                    PendingCut.End => await _focus.EndAsync(reviewedSeconds),
+                    _ => await _focus.EndWithoutOpenFocusAsync(),
+                };
             }
             catch (FocusReviewRequiredException)
             {
@@ -378,7 +402,9 @@ public sealed partial class PomodoroViewModel
                 return;
             }
             IsReviewing = false;
-            if (summary is not null)
+            if (cut == PendingCut.EndWithoutFocus && summary is { Seconds: 0, Assigned: true })
+                ShowSummary(null, null);
+            else if (summary is not null)
                 ShowSummary(summary, summary.Assigned ? goalTitle : null);
         });
         if (review)
@@ -511,6 +537,7 @@ public sealed partial class PomodoroViewModel
         OnPropertyChanged(nameof(IsPaused));
         OnPropertyChanged(nameof(IsWaiting));
         OnPropertyChanged(nameof(IsBreak));
+        OnPropertyChanged(nameof(CanEndWithoutFocus));
         OnPropertyChanged(nameof(HasNextBlock));
         OnPropertyChanged(nameof(NextActionText));
         OnPropertyChanged(nameof(TaskLabel));

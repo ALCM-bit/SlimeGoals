@@ -850,6 +850,55 @@ public class PomodoroViewModelTests
         vm.Error.Should().Be("A nota deve ter até 200 caracteres.");
     }
 
+    // Pedido do autor (01/12/2026): parar o Pomodoro sem contar os 30 min do foco em andamento.
+    [Fact]
+    public async Task End_without_the_open_focus_records_nothing_and_returns_to_preparation()
+    {
+        var study = await Create("Estudar");
+        var vm = await Running(new FocusPlan([F(45), B(5)], 1), study.Id);
+        _time.Advance(TimeSpan.FromMinutes(30));
+
+        vm.AskEndCommand.Execute(null);
+        vm.CanEndWithoutFocus.Should().BeTrue();
+        await vm.EndWithoutFocusCommand.ExecuteAsync(null);
+
+        _checkins.All.Should().BeEmpty();
+        (await _sessions.GetAsync()).Should().BeNull();
+        (vm.IsPreparing, vm.IsFinished, vm.IsConfirmingEnd).Should().Be((true, false, false));
+    }
+
+    [Fact]
+    public async Task End_without_the_open_focus_keeps_the_chunks_already_recorded_in_the_summary()
+    {
+        var study = await Create("Estudar");
+        var vm = await Running(new FocusPlan([F(25), B(5), F(25)], 1), study.Id);
+        _time.Advance(TimeSpan.FromMinutes(25));
+        await vm.AdvanceCommand.ExecuteAsync(null);
+        _time.Advance(TimeSpan.FromMinutes(5));
+        await vm.AdvanceCommand.ExecuteAsync(null);
+        _time.Advance(TimeSpan.FromHours(2)); // foco esquecido: descartar não passa pela conferência
+
+        vm.AskEndCommand.Execute(null);
+        await vm.EndWithoutFocusCommand.ExecuteAsync(null);
+
+        vm.IsReviewing.Should().BeFalse();
+        (vm.IsFinished, vm.SummaryText, vm.GoalText).Should().Be((true, Dur("25 min"), "Estudar"));
+        _checkins.All.Should().ContainSingle().Which.Amount.Should().Be(25 * 60);
+    }
+
+    [Fact]
+    public async Task End_without_the_open_focus_is_not_offered_during_a_break()
+    {
+        var study = await Create("Estudar");
+        var vm = await Running(new FocusPlan([F(25), B(5)], 2), study.Id);
+        _time.Advance(TimeSpan.FromMinutes(25));
+        await vm.AdvanceCommand.ExecuteAsync(null);
+
+        vm.AskEndCommand.Execute(null);
+
+        (vm.IsConfirmingEnd, vm.CanEndWithoutFocus).Should().Be((true, false));
+    }
+
     [Fact]
     public async Task Linked_end_keeps_the_summary_until_new_session()
     {

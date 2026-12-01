@@ -85,6 +85,9 @@
             <Button Classes="ghost wide" Content="Cancelar" Command="{Binding CancelEndCommand}" />
             <Button Classes="primary wide" Content="Encerrar" Command="{Binding ConfirmEndCommand}" />
           </UniformGrid>
+          <!-- No foco: parar sem que o trecho em andamento entre na meta (spec Pomodoro §4.2) -->
+          <Button Classes="danger wide" Content="Encerrar sem contar este foco" HorizontalAlignment="Stretch"
+                  IsVisible="{Binding CanEndWithoutFocus}" Command="{Binding EndWithoutFocusCommand}" />
         </StackPanel>
       </Border>
 
