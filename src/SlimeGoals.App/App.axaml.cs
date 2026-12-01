@@ -22,7 +22,11 @@ public partial class App(IServiceProvider services) : Application
 {
     private static readonly TimeSpan StopTimeout = TimeSpan.FromSeconds(2);
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+        NumericFieldWheel.Register();
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
