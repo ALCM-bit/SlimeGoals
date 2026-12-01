@@ -373,6 +373,18 @@ public sealed partial class GoalEditViewModel : ObservableObject
             errors.Add((nameof(GoalDraft.Target), targetMissing));
         }
 
+        // A soma de 1 h + 90 min seria válida, mas não é o que a pessoa leu no campo: recusa como os outros editores.
+        if (Measure == Measure.Duration && DurationFields.RangeError(DurationMinutesInput) is { } targetRange)
+        {
+            errors.RemoveAll(x => x.Field == nameof(GoalDraft.Target));
+            errors.Add((nameof(GoalDraft.Target), targetRange));
+        }
+        if (DurationFields.RangeError(ReminderMinutesInput) is { } intervalRange)
+        {
+            errors.RemoveAll(x => x.Field == nameof(GoalDraft.ReminderEveryMinutes));
+            errors.Add((nameof(GoalDraft.ReminderEveryMinutes), intervalRange));
+        }
+
         errors.AddRange(_serviceErrors.Select(x => (x.Key, x.Value)));
         SetErrors(errors);
         return errors.Count == 0;

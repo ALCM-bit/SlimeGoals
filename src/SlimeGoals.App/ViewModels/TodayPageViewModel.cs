@@ -476,6 +476,11 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     {
         if (item is null)
             return Task.CompletedTask;
+        if (DurationFields.RangeError(item.PanelMinutesInput) is { } rangeError)
+        {
+            item.PanelError = rangeError;
+            return Task.CompletedTask;
+        }
         if (item.PanelAmount() is not { } amount)
         {
             item.PanelError = "Informe um valor.";
@@ -500,6 +505,11 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     {
         if (item is null)
             return Task.CompletedTask;
+        if (DurationFields.RangeError(item.StoppedMinutesInput, item.StoppedSecondsInput) is { } rangeError)
+        {
+            item.PanelError = rangeError;
+            return Task.CompletedTask;
+        }
         if (item.StoppedAmount() is not { } value)
         {
             item.PanelError = "Informe um valor.";
@@ -619,6 +629,11 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     {
         if (chunk is not { IsEditing: true, CheckinId: { } id })
             return Task.CompletedTask;
+        if (DurationFields.RangeError(chunk.MinutesInput, chunk.SecondsInput) is { } rangeError)
+        {
+            chunk.Error = rangeError;
+            return Task.CompletedTask;
+        }
         if (chunk.Seconds() is not { } seconds)
         {
             chunk.Error = "Informe um valor.";

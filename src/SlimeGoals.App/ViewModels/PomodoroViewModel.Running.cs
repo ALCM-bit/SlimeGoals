@@ -198,6 +198,11 @@ public sealed partial class PomodoroViewModel
     {
         if (!IsReviewing || !CanAct)
             return Task.CompletedTask;
+        if (DurationFields.RangeError(ReviewMinutesInput, ReviewSecondsInput) is { } rangeError)
+        {
+            Error = rangeError;
+            return Task.CompletedTask;
+        }
         if (DurationFields.Seconds(ReviewHoursInput, ReviewMinutesInput, ReviewSecondsInput) is not { } seconds)
         {
             Error = "Informe o tempo.";

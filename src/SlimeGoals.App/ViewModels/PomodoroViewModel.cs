@@ -218,6 +218,11 @@ public sealed partial class PomodoroViewModel : ObservableObject
     private async Task StartAsync()
     {
         Error = null;
+        if (Blocks.Select(b => DurationFields.RangeError(b.MinutesInput)).FirstOrDefault(e => e is not null) is { } rangeError)
+        {
+            Error = rangeError;
+            return;
+        }
         var plan = new FocusPlan(Blocks.Select(b => new FocusBlock(b.Kind, b.Minutes() ?? 0)).ToList(), Repeat());
         try
         {

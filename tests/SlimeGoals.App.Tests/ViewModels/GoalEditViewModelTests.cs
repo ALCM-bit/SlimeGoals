@@ -165,6 +165,26 @@ public class GoalEditViewModelTests
     }
 
     [Fact]
+    public async Task Minutes_above_59_show_an_error_instead_of_saving_another_value()
+    {
+        var vm = New();
+        vm.Title = "Estudar";
+        vm.Measure = Measure.Duration;
+        vm.DurationHoursInput = 1;
+        vm.DurationMinutesInput = 90;
+        vm.ReminderHoursInput = 0;
+        vm.ReminderMinutesInput = 75;
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        (vm.TargetError, vm.ReminderError).Should().Be(("Os minutos vão de 0 a 59.", "Os minutos vão de 0 a 59."));
+        _repo.Count.Should().Be(0);
+
+        (vm.DurationMinutesInput, vm.ReminderMinutesInput) = (30, 15);
+        (vm.TargetError, vm.ReminderError).Should().Be((null, null));
+    }
+
+    [Fact]
     public async Task Save_new_creates_goal_and_closes_with_true()
     {
         var vm = New();
