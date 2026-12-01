@@ -353,6 +353,52 @@ public class FocusServiceTests
         summary.Seconds.Should().Be(3725);
     }
 
+    // Pedido do autor (01/12/2026): "rodei 30 minutos mas não quero considerar, quero parar o pomodoro e não contabilizar".
+    [Fact]
+    public async Task Ending_without_the_open_focus_keeps_only_the_chunks_already_cut()
+    {
+        var goal = await Study();
+        await Service.StartAsync(FocusPlan.Default, goal.Id);
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await Service.SwitchTaskAsync("Inglês");
+        _time.Advance(TimeSpan.FromMinutes(30));
+
+        var summary = await Service.EndWithoutOpenFocusAsync();
+
+        _checkins.All.Should().ContainSingle().Which.Amount.Should().Be(600);
+        summary.Should().BeEquivalentTo(new FocusSummary(600, [new FocusSummaryLine(null, 600)], Assigned: true));
+        (await _sessions.GetAsync()).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Ending_without_the_open_focus_skips_the_review_of_a_forgotten_focus()
+    {
+        var goal = await Study();
+        await Service.StartAsync(FocusPlan.Default, goal.Id);
+        _time.Advance(TimeSpan.FromHours(2));
+
+        var summary = await Service.EndWithoutOpenFocusAsync();
+
+        _checkins.All.Should().BeEmpty();
+        summary.Should().BeEquivalentTo(new FocusSummary(0, [], Assigned: true));
+        (await _sessions.GetAsync()).Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Ending_without_the_open_focus_and_without_goal_holds_only_the_earlier_chunks()
+    {
+        await Service.StartAsync(FocusPlan.Default, null);
+        _time.Advance(TimeSpan.FromMinutes(10));
+        await Service.SwitchTaskAsync("Inglês");
+        _time.Advance(TimeSpan.FromMinutes(30));
+
+        var summary = await Service.EndWithoutOpenFocusAsync();
+
+        summary.Should().BeEquivalentTo(new FocusSummary(600, [new FocusSummaryLine(null, 600)], Assigned: false));
+        (await _sessions.ChunksAsync()).Should().ContainSingle().Which.Seconds.Should().Be(600);
+        _checkins.All.Should().BeEmpty();
+    }
+
     [Fact]
     public async Task Task_switch_records_seconds_and_carries_only_the_fraction()
     {

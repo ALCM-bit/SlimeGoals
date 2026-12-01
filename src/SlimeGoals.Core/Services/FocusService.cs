@@ -132,6 +132,14 @@ public sealed class FocusService(IGoalRepository goals, IFocusSessionRepository 
     public async Task<FocusSummary> EndAsync(int? reviewedSeconds = null, CancellationToken ct = default) =>
         await FinishAsync(await RunningAsync(ct), reviewedSeconds, time.GetUtcNow(), ct);
 
+    /// <summary>
+    /// O ✕ "sem contar este foco" (spec Pomodoro §4.2): termina a sessão descartando o trecho aberto, sem conferência.
+    /// Os trechos já cortados ficam: gravados na meta ou guardados à espera de destino.
+    /// </summary>
+    public async Task<FocusSummary> EndWithoutOpenFocusAsync(CancellationToken ct = default) =>
+        // Zero conferido: o corte não gera trecho nem registro, e não leva fração de segundo adiante.
+        await FinishAsync(await RunningAsync(ct), reviewedSeconds: 0, time.GetUtcNow(), ct);
+
     /// <summary>O ⇄: fecha o trecho com o nome atual e segue contando o mesmo foco com <paramref name="task"/>.</summary>
     public async Task SwitchTaskAsync(string? task, CancellationToken ct = default)
     {

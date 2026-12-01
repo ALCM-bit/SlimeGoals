@@ -364,6 +364,12 @@ void RenderTime(int width, int height)
     Capture("time-switch");
     vm.CancelSwitchTaskCommand.Execute(null);
 
+    // ✕ no foco: a confirmação também oferece encerrar sem contar o foco em andamento
+    vm.AskEndCommand.Execute(null);
+    Pump();
+    Capture("time-confirm-end-focus");
+    vm.CancelEndCommand.Execute(null);
+
     Run(vm.PauseResumeCommand.ExecuteAsync(null));
     Capture("time-paused");
     Run(vm.PauseResumeCommand.ExecuteAsync(null));

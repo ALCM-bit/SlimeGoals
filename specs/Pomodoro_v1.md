@@ -77,7 +77,7 @@ O autor perguntou se não bastava avisar ao fechar, em vez de guardar a sessão.
   - os controles.
 - **Blocos de 1 h ou mais:** a linha de cima mostra os minutos totais ("60", "75"). *Decisão minha:* mantém as duas linhas e a leitura simples. Quem constrói pode trocar por "1:15" se ficar mais claro, desde que a altura não mude entre os blocos.
 - **Controles:**
-  - **✕ Encerrar** pede confirmação.
+  - **✕ Encerrar** pede confirmação. No foco, a confirmação também oferece **Encerrar sem contar este foco**: o trecho aberto (do último corte até agora, com o extra) é descartado e não vira registro nem trecho guardado. Os trechos já cortados antes (por ⇄ ou por focos anteriores) ficam como estão e se ajustam pela lista "Hoje" do cartão da meta. Se a sessão não registrou nem guardou nada, a página volta ao preparo, sem tela de fim. *Decisão do autor (01/12/2026):* "rodei 30 minutos mas não quero considerar, quero parar o pomodoro e não contabilizar"; o descarte vale só para o trecho aberto. Esse caminho não passa pela conferência do último trecho.
   - **⏸/▶ Pausar e retomar o relógio.** Pausado, o tempo não corre e não conta.
   - **⏭ Pular para o próximo bloco.** No último bloco, ele encerraria a sessão: pede a mesma confirmação do ✕.
   - Os três ficam centrados, com o principal maior.
@@ -103,7 +103,7 @@ O autor perguntou se não bastava avisar ao fechar, em vez de guardar a sessão.
 
 ### 4.4 Para onde vai o tempo
 
-- **Trecho:** é o tempo de foco entre dois pontos de corte. Os pontos de corte são o início do foco, um ⇄, o fim do foco (no toque, com o extra), ⏭ e ✕. O tempo pausado com ⏸ fica de fora do trecho. Um trecho tem a subatividade como nota.
+- **Trecho:** é o tempo de foco entre dois pontos de corte. Os pontos de corte são o início do foco, um ⇄, o fim do foco (no toque, com o extra), ⏭ e ✕. O ✕ sem contar este foco fecha o trecho aberto sem gravá-lo (§4.2). O tempo pausado com ⏸ fica de fora do trecho. Um trecho tem a subatividade como nota.
 - **Arredondamento** (decisão minha, a partir da regra já aprovada do ⇄ e do ■ do cronômetro):
   - cada corte no meio da sessão (⇄, fim de um foco, ⏭) registra os minutos inteiros;
   - os segundos que sobram ficam guardados na sessão e passam para o próximo trecho de foco, mesmo atravessando uma pausa;

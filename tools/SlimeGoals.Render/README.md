@@ -40,7 +40,7 @@ O modo `narrow` grava o editor de meta com a confirmação de exclusão a 320 e 
 O modo `time` (também incluído no `narrow`) grava a aba Tempo (Pomodoro) a 320×640, 360×760 e 1100×720, como `<cena>-<largura>.png`, numa sessão de exemplo (plano 40/20/60/30 min, 2 rodadas, meta Leitura) que o relógio de cena (`SceneClock`, em `Sample.cs`) avança:
 
 - preparo: `time-prepare` (a sequência montada) e `time-block-edit` (o terceiro bloco aberto para editar);
-- sessão: `time-running` (foco com a subatividade), `time-switch` (trocando de subatividade), `time-paused`, `time-waiting` (foco acabou, esperando o toque), `time-waiting-break` (pausa acabou), `time-review` (conferência depois de mais de 30 min parado) e `time-confirm-end`;
+- sessão: `time-running` (foco com a subatividade), `time-switch` (trocando de subatividade), `time-paused`, `time-waiting` (foco acabou, esperando o toque), `time-waiting-break` (pausa acabou), `time-review` (conferência depois de mais de 30 min parado), `time-confirm-end` (✕ na pausa) e `time-confirm-end-focus` (✕ no foco, com "Encerrar sem contar este foco");
 - fim: `time-end-linked` (com meta), `time-end-unassigned` (sem meta, com dois trechos), `time-discard` (confirmação de descartar) e `time-create-goal` (o editor de meta aberto pela aba Tempo);
 - `today-focus-band`: o Hoje com a faixa da sessão terminada sem meta ("Pomodoro concluído"), a 915 px de altura no celular.
 
