@@ -1,8 +1,11 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SlimeGoals.App.Tests.Support;
+using SlimeGoals.App.Views;
 using SlimeGoals.Core.Domain;
 
 namespace SlimeGoals.App.Tests.Views;
@@ -83,6 +86,43 @@ public sealed class TodayPhoneTests
         var tiles = view.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("stat") && b.IsEffectivelyVisible).ToList();
         foreach (var tile in tiles)
             ContentShouldBeCentered(tile);
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(320)]
+    [InlineData(360)]
+    public Task Phone_card_shows_the_first_tag_and_a_more_button(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, _) = await TodayViewHarness.Show(width, async c =>
+        {
+            var draft = NewDraft("Beber água") with { Tags = ["Casa", "Hidratação", "Hábitos", "Manhã", "Rotina", "Saúde"] };
+            await c.GoalService.CreateAsync(draft, TestContext.Current.CancellationToken);
+        });
+        var card = view.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("card") && b.Classes.Contains("today"));
+        var chip = card.GetVisualDescendants().OfType<TagChip>().Where(c => c.IsEffectivelyVisible).Should().ContainSingle().Subject;
+        var more = card.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("more-tags"));
+        (more.IsEffectivelyVisible, ((TextBlock)more.Content!).Text).Should().Be((true, "+5"));
+
+        // Na mesma linha, centrados na vertical, e dentro da largura do cartão.
+        var chipRect = new Rect(chip.Bounds.Size).TransformToAABB(chip.TransformToVisual(card)!.Value);
+        var moreRect = new Rect(more.Bounds.Size).TransformToAABB(more.TransformToVisual(card)!.Value);
+        (chipRect.Center.Y - moreRect.Center.Y).Should().BeApproximately(0, 1);
+        chipRect.Right.Should().BeLessThan(moreRect.Left);
+        moreRect.Right.Should().BeLessThanOrEqualTo(card.Bounds.Width);
+
+        // O balão traz as seis tags e abre dentro da janela.
+        more.Flyout!.ShowAt(more);
+        Dispatcher.UIThread.RunJobs();
+        var presenter = TopLevel.GetTopLevel(more)!.GetVisualDescendants().OfType<FlyoutPresenter>().FirstOrDefault()
+            ?? OverlayLayer.GetOverlayLayer(more)!.GetVisualDescendants().OfType<FlyoutPresenter>().Single();
+        presenter.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text).Where(t => t is "Casa" or "Hidratação" or "Hábitos" or "Manhã" or "Rotina" or "Saúde")
+            .Should().HaveCount(6);
+        var rect = new Rect(presenter.Bounds.Size).TransformToAABB(presenter.TransformToVisual(window)!.Value);
+        rect.Width.Should().BeGreaterThan(0);
+        rect.Left.Should().BeGreaterThanOrEqualTo(-0.5);
+        rect.Right.Should().BeLessThanOrEqualTo(window.Bounds.Width + 0.5);
+        more.Flyout.Hide();
         return true;
     }, TestContext.Current.CancellationToken);
 

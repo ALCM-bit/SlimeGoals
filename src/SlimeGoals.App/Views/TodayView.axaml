@@ -50,19 +50,8 @@
           <!-- Barra na largura do cartão: igual em todos, sem depender dos botões ao lado do texto -->
           <ProgressBar Classes="goal" Minimum="0" Maximum="1" Value="{Binding Fraction}" />
 
-          <!-- Tags da meta: chips pequenos, só se ela tem tags -->
-          <ItemsControl ItemsSource="{Binding Tags}" IsVisible="{Binding HasTags}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <WrapPanel ItemSpacing="6" LineSpacing="6" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate x:DataType="vm:TagChipViewModel">
-                <views:TagChip Classes="small" IsHitTestVisible="False" Focusable="False" />
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+          <!-- Tags da meta: a primeira e o "+N" (decisão 25), só se ela tem tags -->
+          <views:TodayGoalTags IsVisible="{Binding HasTags}" HorizontalAlignment="Left" />
 
           <!-- Trechos de hoje, lançar valor e cronômetro parado -->
           <views:TodayGoalPanels>
@@ -130,41 +119,7 @@
                     <Binding Path="HasNextReminder" />
                   </MultiBinding>
                 </Grid.IsVisible>
-                <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasTags}">
-                  <views:TagChip Classes="small" DataContext="{Binding PrimaryTag}" IsHitTestVisible="False" Focusable="False" />
-                  <!-- "+N" abre um balão com todas as tags da meta (decisão 19); botão, para o teclado chegar nele -->
-                  <Button Classes="more-tags" IsVisible="{Binding HasMoreTags}" AutomationProperties.Name="{Binding TagsText}"
-                          ToolTip.Tip="Ver todas as tags">
-                    <TextBlock Classes="more-tags" Text="{Binding MoreTagsText}" />
-                    <Button.Flyout>
-                      <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="tags-flyout">
-                        <StackPanel Spacing="10" MaxWidth="320">
-                          <TextBlock Text="Tags da meta" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" />
-                          <ItemsControl ItemsSource="{Binding Tags}">
-                            <ItemsControl.ItemsPanel>
-                              <ItemsPanelTemplate>
-                                <WrapPanel ItemSpacing="6" LineSpacing="6" />
-                              </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="vm:TagChipViewModel">
-                                <Border Background="{DynamicResource Surface2}" BorderBrush="{DynamicResource Border}"
-                                        BorderThickness="1" CornerRadius="999" Padding="10,4">
-                                  <StackPanel Orientation="Horizontal" Spacing="6">
-                                    <Ellipse Width="8" Height="8" VerticalAlignment="Center"
-                                             Fill="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
-                                    <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold"
-                                               VerticalAlignment="Center" />
-                                  </StackPanel>
-                                </Border>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </StackPanel>
-                      </Flyout>
-                    </Button.Flyout>
-                  </Button>
-                </StackPanel>
+                <views:TodayGoalTags IsVisible="{Binding HasTags}" />
                 <StackPanel Grid.Column="1" Classes="next-reminder row-reminder" IsVisible="{Binding HasNextReminder}"
                             ToolTip.Tip="Próximo lembrete">
                   <Path Data="{StaticResource IconBell}" />
