@@ -21,4 +21,12 @@ public sealed record IconOption(string Key, string Name)
     public static IconOption From(GoalIcon icon) => new(icon.Key, icon.Name);
 }
 
-public sealed record ColorOption(GoalColor Color, string Name);
+/// <summary>Uma cor da paleta no seletor; <see cref="IsSelected"/> desenha o anel.</summary>
+public sealed partial class ColorOption(GoalColor color, string name) : ObservableObject
+{
+    public GoalColor Color { get; } = color;
+    public string Name { get; } = name;
+
+    [ObservableProperty]
+    public partial bool IsSelected { get; set; }
+}

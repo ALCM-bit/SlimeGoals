@@ -143,7 +143,7 @@ public class SyncEngineTests : IDisposable
     };
 
     private byte[] Sealed(Goal goal, int version = SyncCodec.FormatVersion) => _crypto.Seal(
-        new SyncEnvelope(version, SyncRecordKind.Goal, goal.Id, Other, SyncCodec.Encode(goal)));
+        new SyncEnvelope(version, SyncRecordKind.Goal, goal.Id, Other, LegacyPayload.Encode(goal, version)));
 
     /// <summary>Outro aparelho envia direto ao servidor.</summary>
     private async Task SendFromOtherAsync(Goal goal, long baseSeq = 0, int version = SyncCodec.FormatVersion)
@@ -380,7 +380,7 @@ public class SyncEngineTests : IDisposable
 
         var record = _server.Records.Should().ContainSingle().Subject;
         var envelope = _crypto.Open(record.RecordKey, record.Blob!);
-        envelope.Should().Be(new SyncEnvelope(3, SyncRecordKind.Goal, goal.Id, Me, envelope.Payload));
+        envelope.Should().Be(new SyncEnvelope(4, SyncRecordKind.Goal, goal.Id, Me, envelope.Payload));
         SyncCodec.DecodeGoal(envelope.Payload, envelope.Version).Id.Should().Be(goal.Id);
     }
 

@@ -4,6 +4,7 @@ using Microsoft.Data.Sqlite;
 using SlimeGoals.Core.Domain;
 using SlimeGoals.Core.Sync;
 using SlimeGoals.Infrastructure.Data;
+using SlimeGoals.Infrastructure.Tests.Sync;
 using SlimeGoals.Testing;
 
 namespace SlimeGoals.Infrastructure.Tests.Data;
@@ -51,13 +52,13 @@ public class SyncApplyTests : IDisposable
     private static string Key(Guid id) => "k:" + id;
 
     private static IncomingRecord In(Goal goal, long seq, Guid? device = null, int version = SyncCodec.FormatVersion) =>
-        new(Key(goal.Id), seq, new SyncEnvelope(version, SyncRecordKind.Goal, goal.Id, device ?? Other, SyncCodec.Encode(goal)));
+        new(Key(goal.Id), seq, new SyncEnvelope(version, SyncRecordKind.Goal, goal.Id, device ?? Other, LegacyPayload.Encode(goal, version)));
 
     private static IncomingRecord In(Checkin checkin, long seq, Guid? device = null, int version = SyncCodec.FormatVersion) =>
         new(Key(checkin.Id), seq, new SyncEnvelope(version, SyncRecordKind.Checkin, checkin.Id, device ?? Other, SyncCodec.Encode(checkin)));
 
-    private static Tag NewTag(string name, GoalColor color = GoalColor.Pink, DateTimeOffset? updatedAt = null) =>
-        new() { Id = TagIds.ForTag(name), Name = name, Color = color, UpdatedAt = updatedAt ?? T0 };
+    private static Tag NewTag(string name, GoalColor? color = null, DateTimeOffset? updatedAt = null) =>
+        new() { Id = TagIds.ForTag(name), Name = name, Color = color ?? GoalColor.Pink, UpdatedAt = updatedAt ?? T0 };
 
     private static GoalTag NewLink(Guid goalId, string name, DateTimeOffset? updatedAt = null) =>
         new() { Id = TagIds.ForLink(goalId, name), GoalId = goalId, TagName = name, UpdatedAt = updatedAt ?? T0 };

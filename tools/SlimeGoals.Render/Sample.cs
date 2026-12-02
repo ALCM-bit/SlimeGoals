@@ -133,13 +133,15 @@ public sealed class Sample : IDisposable
         var reading = await goals.CreateAsync(new GoalDraft("Leitura", Recurrence.Daily, 9000, "book", GoalColor.Purple,
             180, from, until, WeekDays.All, null, null, Measure.Duration) with
         { Tags = ["estudos", "livros", "foco"] });
-        var workout = await goals.CreateAsync(new GoalDraft("Treino", Recurrence.Weekly, 18000, "workout", GoalColor.Green,
+        // Treino com uma cor personalizada (fora da paleta) e "trabalho" com uma das cores novas da paleta
+        var workout = await goals.CreateAsync(new GoalDraft("Treino", Recurrence.Weekly, 18000, "workout", GoalColor.Parse("#5FB0E8"),
             180, from, until, WeekDays.All, null, null, Measure.Duration) with
         { Tags = ["saúde", "treino"] });
         var english = await goals.CreateAsync(new GoalDraft("Aula de inglês com a professora particular às terças", Recurrence.Weekly, 1, "language", GoalColor.Amber,
             180, from, until, WeekDays.All, null, null, Measure.Completion) with
         { Tags = ["estudos", "idiomas"] });
         await _services.GetRequiredService<TagService>().CreateAsync("trabalho");
+        await _services.GetRequiredService<TagService>().ChangeColorAsync("trabalho", GoalColor.Coral);
 
         var now = DateTimeOffset.Now;
         int[] waterCups = [8, 6, 8, 3, 8, 7, 9, 8, 5, 4];

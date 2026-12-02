@@ -481,8 +481,8 @@
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
 
-  <!-- Seletor de ícones e de cores: ListBox em grade, item selecionado com anel PrimarySoft -->
-  <Style Selector="ListBox.icon-picker, ListBox.color-picker">
+  <!-- Seletor de ícones: ListBox em grade, item selecionado com anel PrimarySoft -->
+  <Style Selector="ListBox.icon-picker">
     <Setter Property="Background" Value="Transparent" />
   </Style>
   <Style Selector="ListBox.icon-picker ListBoxItem">
@@ -493,34 +493,69 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
   </Style>
-  <Style Selector="ListBox.color-picker ListBoxItem">
-    <Setter Property="Width" Value="44" />
-    <Setter Property="Height" Value="44" />
-    <Setter Property="Margin" Value="0,0,10,0" />
-    <Setter Property="Padding" Value="0" />
-    <Setter Property="HorizontalContentAlignment" Value="Center" />
-    <Setter Property="VerticalContentAlignment" Value="Center" />
-  </Style>
   <Style Selector="ListBox.icon-picker ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Surface2}" />
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
   </Style>
-  <Style Selector="ListBox.color-picker ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
-    <Setter Property="Background" Value="Transparent" />
-    <Setter Property="CornerRadius" Value="22" />
-  </Style>
-  <Style Selector="ListBox.icon-picker ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter, ListBox.color-picker ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ListBox.icon-picker ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Selected}" />
   </Style>
-  <Style Selector="ListBox.icon-picker ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter, ListBox.color-picker ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ListBox.icon-picker ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="Background" Value="{DynamicResource Selected}" />
     <Setter Property="BorderBrush" Value="{DynamicResource PrimarySoft}" />
     <Setter Property="BorderThickness" Value="2" />
   </Style>
 
-  <Style Selector="ListBox.icon-picker ListBoxItem:focus-visible /template/ ContentPresenter#PART_ContentPresenter, ListBox.color-picker ListBoxItem:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+  <Style Selector="ListBox.icon-picker ListBoxItem:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
     <Setter Property="BorderBrush" Value="{DynamicResource PrimarySoft}" />
     <Setter Property="BorderThickness" Value="2" />
+  </Style>
+
+  <!-- Seletor de cor (ColorChoice): bolinhas de 28 px em alvos de 44 px; a escolhida ganha o anel PrimarySoft -->
+  <Style Selector="Button.swatch">
+    <Setter Property="Width" Value="44" />
+    <Setter Property="Height" Value="44" />
+    <Setter Property="MinWidth" Value="44" />
+    <Setter Property="MinHeight" Value="44" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="CornerRadius" Value="22" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+  </Style>
+  <Style Selector="Border.swatch-ring">
+    <Setter Property="CornerRadius" Value="22" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+  </Style>
+  <Style Selector="Border.swatch-ring.selected">
+    <Setter Property="Background" Value="{DynamicResource Selected}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimarySoft}" />
+  </Style>
+  <Style Selector="Button.swatch:focus-visible Border.swatch-ring">
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimarySoft}" />
+  </Style>
+  <!-- A roda da cor personalizada: quadrada, até 240 px, centrada; o brilho com a largura toda logo abaixo -->
+  <Style Selector="ColorSpectrum.color-wheel">
+    <Setter Property="Width" Value="240" />
+    <Setter Property="Height" Value="240" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ColorSlider.color-value">
+    <Setter Property="Height" Value="28" />
+  </Style>
+  <!-- O anel do espectro da cor personalizada: os matizes em tons claros, como os da paleta -->
+  <Style Selector="Ellipse.spectrum">
+    <Setter Property="Fill">
+      <ConicGradientBrush>
+        <GradientStop Color="#F2A3A3" Offset="0" />
+        <GradientStop Color="#F0DFA3" Offset="0.17" />
+        <GradientStop Color="#A8F0A3" Offset="0.33" />
+        <GradientStop Color="#A3E6F0" Offset="0.5" />
+        <GradientStop Color="#A9A3F0" Offset="0.67" />
+        <GradientStop Color="#F0A3E2" Offset="0.83" />
+        <GradientStop Color="#F2A3A3" Offset="1" />
+      </ConicGradientBrush>
+    </Setter>
   </Style>
 
   <!-- Dias da semana: botões circulares de 44px -->

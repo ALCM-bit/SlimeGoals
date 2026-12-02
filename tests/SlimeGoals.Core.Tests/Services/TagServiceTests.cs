@@ -36,6 +36,27 @@ public class TagServiceTests
         await _goalService.CreateAsync(GoalValidatorTests.Valid() with { Tags = tags });
 
     [Fact]
+    public async Task With_the_whole_palette_in_use_the_color_follows_the_visible_count()
+    {
+        // As 12 da paleta e mais uma: 13 visíveis, a nova tag fica com a da posição 13 mod 12
+        await Seed([.. GoalColor.Palette.Select((c, i) => NewTag($"t{i}", c, T0)), NewTag("extra", GoalColor.Purple, T0)]);
+
+        var created = await _service.CreateAsync("nova");
+
+        created.Color.Should().Be(GoalColor.Palette[13 % 12]);
+    }
+
+    [Fact]
+    public async Task A_custom_color_in_use_does_not_take_a_palette_slot()
+    {
+        await Seed([NewTag("a", GoalColor.Parse("#123ABC"), T0)]);
+
+        var created = await _service.CreateAsync("nova");
+
+        created.Color.Should().Be(GoalColor.Purple);
+    }
+
+    [Fact]
     public async Task Create_normalizes_and_picks_first_unused_color()
     {
         await Seed([NewTag("a", GoalColor.Purple, T0)]);

@@ -66,7 +66,7 @@ internal sealed class TagRow
     {
         Id = SqlText.Id(t.Id),
         Name = t.Name,
-        Color = t.Color.ToString().ToLowerInvariant(),
+        Color = t.Color.ToString(),
         UpdatedAt = SqlText.Instant(t.UpdatedAt),
         DeletedAt = t.DeletedAt is { } d ? SqlText.Instant(d) : null,
     };
@@ -75,14 +75,7 @@ internal sealed class TagRow
     {
         Id = Guid.ParseExact(Id, "D"),
         Name = Name,
-        Color = Color switch
-        {
-            "purple" => GoalColor.Purple,
-            "pink" => GoalColor.Pink,
-            "amber" => GoalColor.Amber,
-            "green" => GoalColor.Green,
-            _ => throw new FormatException($"Cor desconhecida no banco: '{Color}'."),
-        },
+        Color = GoalColor.Parse(Color),
         UpdatedAt = SqlText.ParseInstant(UpdatedAt),
         DeletedAt = DeletedAt is null ? null : SqlText.ParseInstant(DeletedAt),
     };

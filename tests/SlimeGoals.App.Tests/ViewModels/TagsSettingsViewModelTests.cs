@@ -184,6 +184,49 @@ public class TagsSettingsViewModelTests
     }
 
     [Fact]
+    public async Task Custom_color_from_the_wheel_saves_and_closes()
+    {
+        await _tags.CreateAsync("casa");
+        var vm = await Loaded();
+        var row = vm.Rows.Single();
+
+        row.TogglePickerCommand.Execute(null);
+        row.ColorChoice.Selected.Should().Be(row.Color);
+        row.ColorChoice.OpenCustomCommand.Execute(null);
+        row.ColorChoice.Draft = GoalColor.Parse("#5FB0E8");
+        row.ColorChoice.ConfirmCustomCommand.Execute(null);
+        await WaitUntil(async () => (await _tags.ListAsync()).Single().Color == GoalColor.Parse("#5FB0E8"));
+
+        (await _tags.ListAsync()).Single().Color.Should().Be(GoalColor.Parse("#5FB0E8"));
+        await WaitUntil(() => Task.FromResult(vm.Rows.Single().Color == GoalColor.Parse("#5FB0E8")));
+        vm.Rows.Single().IsPickingColor.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Reload_keeps_the_open_wheel_and_its_draft()
+    {
+        await _tags.CreateAsync("casa");
+        var vm = await Loaded();
+        var row = vm.Rows.Single();
+        row.TogglePickerCommand.Execute(null);
+        row.ColorChoice.OpenCustomCommand.Execute(null);
+        row.ColorChoice.Draft = GoalColor.Parse("#5FB0E8");
+
+        await _tags.CreateAsync("outra");
+        await vm.LoadCommand.ExecuteAsync(null);
+
+        var kept = vm.Rows.Single(r => r.Name == "casa");
+        (kept.IsPickingColor, kept.ColorChoice.IsCustomOpen, kept.ColorChoice.Draft)
+            .Should().Be((true, true, GoalColor.Parse("#5FB0E8")));
+    }
+
+    private static async Task WaitUntil(Func<Task<bool>> done)
+    {
+        for (var i = 0; i < 100 && !await done(); i++)
+            await Task.Delay(10);
+    }
+
+    [Fact]
     public async Task Empty_list_message()
     {
         var vm = await Loaded();

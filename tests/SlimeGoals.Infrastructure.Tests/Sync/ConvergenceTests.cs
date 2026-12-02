@@ -888,7 +888,8 @@ public sealed class ConvergenceTests : IDisposable
 
         var field = run.Random.Next(7);
         var number = run.Random.Next(1, 28);
-        var colors = Enum.GetValues<GoalColor>();
+        // A paleta e uma personalizada, que só o formato 4 carrega
+        GoalColor[] colors = [.. GoalColor.Palette, new GoalColor((byte)number, 0x40, 0x80)];
         run.Saw(await device.EditGoal(id, run.Title(), draft => field switch
         {
             0 when draft.Measure == Measure.Quantity => draft with { Target = number },

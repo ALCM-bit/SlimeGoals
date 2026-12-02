@@ -46,7 +46,7 @@ public sealed class RunningTimerWatcher(TimerService timers, IGoalRepository goa
     /// <summary>Como a sessão sem meta aparece.</summary>
     public const string SessionTitle = "Pomodoro";
     public const string SessionIcon = "NavTime";
-    public const GoalColor SessionColor = GoalColor.Purple;
+    public static readonly GoalColor SessionColor = GoalColor.Purple;
 
     private readonly Lock _lock = new();
     private RunningTimer? _current;

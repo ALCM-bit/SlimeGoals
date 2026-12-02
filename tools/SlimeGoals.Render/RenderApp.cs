@@ -33,6 +33,7 @@ public sealed class RenderApp : Application
         DataTemplates.Add(Template<GoalEditViewModel>(() => new GoalEditView()));
 
         Styles.Add(new FluentTheme());
+        Styles.Add(new StyleInclude(Base) { Source = new Uri("avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml") });
         Styles.Add(new StyleInclude(Base) { Source = new Uri("avares://SlimeGoals.App/Styles/Controls.axaml") });
     }
 
