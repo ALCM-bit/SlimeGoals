@@ -336,6 +336,14 @@
       <Setter Property="CornerRadius" Value="18" />
       <Setter Property="Padding" Value="20,8,14,8" />
     </Style>
+    <!-- No celular o desenho do sino do cartão fica na reta do texto do destaque: o padding esquerdo é o do destaque
+         (22; 16 no .compact) menos a borda de 1 px do cartão. A direita fica como no desktop. -->
+    <Style Selector="DockPanel.phone Border.next-notification">
+      <Setter Property="Padding" Value="21,8,14,8" />
+    </Style>
+    <Style Selector=".compact DockPanel.phone Border.next-notification">
+      <Setter Property="Padding" Value="15,8,14,8" />
+    </Style>
     <Style Selector="Border.next-notification.shown">
       <Setter Property="IsVisible" Value="True" />
     </Style>
@@ -429,7 +437,7 @@
       <Setter Property="Background" Value="{DynamicResource SuccessSoft}" />
     </Style>
     <Style Selector="Border.stat-icon.streak">
-      <Setter Property="Background" Value="{DynamicResource GoalAmberBg}" />
+      <Setter Property="Background" Value="{DynamicResource StreakFlameBg}" />
     </Style>
     <Style Selector="Path.stat-icon-path">
       <Setter Property="StrokeThickness" Value="2.6" />
@@ -443,7 +451,7 @@
       <Setter Property="Stroke" Value="{DynamicResource Success}" />
     </Style>
     <Style Selector="Border.stat-icon.streak Path.stat-icon-path">
-      <Setter Property="Stroke" Value="{DynamicResource GoalAmberFg}" />
+      <Setter Property="Stroke" Value="{DynamicResource StreakFlameFg}" />
     </Style>
     <Style Selector="TextBlock.stat-wide-value">
       <Setter Property="FontSize" Value="28" />
@@ -572,6 +580,21 @@
       <Setter Property="FontWeight" Value="SemiBold" />
       <Setter Property="Foreground" Value="{DynamicResource Muted}" />
       <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <!-- No celular o "+N" é o único caminho para as outras tags: alvo de toque de 44 px ou mais. O padding cresce e a
+         margem negativa devolve o mesmo tanto, então a linha das tags, o cartão e o lugar do texto não mudam. -->
+    <Style Selector="DockPanel.phone Button.more-tags">
+      <Setter Property="Padding" Value="14,13" />
+      <Setter Property="Margin" Value="-8,-11" />
+    </Style>
+    <!-- O UserControl recorta nos próprios limites, e o recorte vale também para o toque: sem isto o alvo ficaria
+         com a altura da linha das tags. -->
+    <Style Selector="DockPanel.phone views|TodayGoalTags">
+      <Setter Property="ClipToBounds" Value="False" />
+    </Style>
+    <!-- Sem o fundo do hover, que no toque fica preso e, com o alvo maior, cobriria a borda do chip -->
+    <Style Selector="DockPanel.phone Button.more-tags:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="Transparent" />
     </Style>
     <!-- O "⋯" tem uma vaga no cartão (depois do ▶) e outra na linha (antes dele) -->
     <Style Selector="Panel.row-only">

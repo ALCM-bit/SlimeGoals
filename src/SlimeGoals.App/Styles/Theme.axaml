@@ -49,6 +49,9 @@
   <!-- Fundo do selo "Concluída" e do círculo do bloco das concluídas (decisão 18) -->
   <SolidColorBrush x:Key="SuccessSoft" Color="#1C3A2F" />
   <SolidColorBrush x:Key="Warning" Color="{StaticResource WarningColor}" />
+  <!-- Chama do bloco da sequência no Hoje: tokens próprios, fora da paleta de metas -->
+  <SolidColorBrush x:Key="StreakFlameBg" Color="#382E1A" />
+  <SolidColorBrush x:Key="StreakFlameFg" Color="#E8B86D" />
 
   <!-- Interruptor ligado na cor do app (o Fluent usaria o azul do sistema) -->
   <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource PrimaryColor}" />

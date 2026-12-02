@@ -2,12 +2,16 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SlimeGoals.App.Tests.Support;
 using SlimeGoals.App.ViewModels;
 using SlimeGoals.App.Views;
 using SlimeGoals.Core.Domain;
+using Path = Avalonia.Controls.Shapes.Path;
 
 namespace SlimeGoals.App.Tests.Views;
 
@@ -107,7 +111,8 @@ public sealed class TodayPhoneTests
 
         // Na mesma linha, centrados na vertical, e dentro da largura do cartão.
         var chipRect = new Rect(chip.Bounds.Size).TransformToAABB(chip.TransformToVisual(card)!.Value);
-        var moreRect = new Rect(more.Bounds.Size).TransformToAABB(more.TransformToVisual(card)!.Value);
+        var moreText = (TextBlock)more.Content!;
+        var moreRect = new Rect(moreText.Bounds.Size).TransformToAABB(moreText.TransformToVisual(card)!.Value);
         (chipRect.Center.Y - moreRect.Center.Y).Should().BeApproximately(0, 1);
         chipRect.Right.Should().BeLessThan(moreRect.Left);
         moreRect.Right.Should().BeLessThanOrEqualTo(card.Bounds.Width);
@@ -212,6 +217,104 @@ public sealed class TodayPhoneTests
         var rhythm = tiles.Top - hero.Bottom;
         (card.Top - title.Bottom).Should().BeApproximately(rhythm, 1, "título → cartão");
         (hero.Top - card.Bottom).Should().BeApproximately(rhythm, 1, "cartão → destaque");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    // O cartão da próxima notificação começa onde começa o conteúdo do destaque: o desenho do sino do cartão na mesma
+    // reta do texto do destaque. Vale sem e com .compact (no app, o celular é sempre compacto: destaque com padding 16).
+    [Theory]
+    [InlineData(320, false)]
+    [InlineData(360, false)]
+    [InlineData(412, false)]
+    [InlineData(320, true)]
+    [InlineData(360, true)]
+    [InlineData(412, true)]
+    public Task Phone_card_glyph_lines_up_with_the_hero_content(double width, bool compact) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, _) = await TodayViewHarness.Show(width, WithReminderToday("Beber água", new TimeOnly(13, 15)));
+        if (compact)
+            MakeCompact(window);
+        var hero = Hero(view);
+        var heroContentLeft = RectIn(hero, view).Left + hero.BorderThickness.Left + hero.Padding.Left;
+        var card = Card(view);
+        var glyph = card.GetVisualDescendants().OfType<Viewbox>().Single(v => v.IsEffectivelyVisible);
+        RectIn(glyph, view).Left.Should().BeApproximately(heroContentLeft, 1, "o sino do cartão na reta do texto do destaque");
+        RectIn(card, view).Right.Should().BeApproximately(RectIn(hero, view).Right, 1);
+
+        // No app (compacto), "Próxima notificação" cabe inteiro mesmo a 320 com a pílula "em 1 h 15 min".
+        if (compact)
+        {
+            var label = card.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Próxima notificação");
+            var natural = new TextBlock { Text = label.Text, FontSize = label.FontSize, FontWeight = label.FontWeight, FontFamily = label.FontFamily };
+            natural.Measure(Size.Infinity);
+            label.Bounds.Width.Should().BeGreaterThanOrEqualTo(natural.DesiredSize.Width - 0.5, "o rótulo não é cortado");
+        }
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    // O "+N" é o único caminho para as outras tags no celular: alvo de toque de 44×44, sem crescer a linha das tags nem
+    // o cartão, e com o texto onde estava (ao lado do chip, centrado com ele).
+    [Theory]
+    [InlineData(320, false)]
+    [InlineData(360, false)]
+    [InlineData(360, true)]
+    public Task Phone_more_tags_is_a_44px_target_without_growing_the_card(double width, bool compact) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, _) = await TodayViewHarness.Show(width, async c =>
+        {
+            await c.GoalService.CreateAsync(NewDraft("Meta A") with { Tags = ["Casa", "Saúde", "Rotina"] }, TestContext.Current.CancellationToken);
+            await c.GoalService.CreateAsync(NewDraft("Meta B") with { Tags = ["Casa"] }, TestContext.Current.CancellationToken);
+        });
+        if (compact)
+            MakeCompact(window);
+        Border GoalCard(string title) => view.GetVisualDescendants().OfType<Border>()
+            .Single(b => b.Classes.Contains("card") && b.Classes.Contains("today") && b.DataContext is TodayGoalViewModel { Title: var t } && t == title);
+        var withMore = GoalCard("Meta A");
+        var single = GoalCard("Meta B");
+        var tags = withMore.GetVisualDescendants().OfType<TodayGoalTags>().Single();
+        var singleTags = single.GetVisualDescendants().OfType<TodayGoalTags>().Single();
+        var chip = tags.GetVisualDescendants().OfType<TagChip>().Single(c => c.IsEffectivelyVisible);
+        var more = tags.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("more-tags"));
+        var text = more.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("more-tags"));
+
+        more.Bounds.Width.Should().BeGreaterThanOrEqualTo(44);
+        more.Bounds.Height.Should().BeGreaterThanOrEqualTo(44);
+        tags.Bounds.Height.Should().Be(chip.Bounds.Height, "a linha das tags fica da altura do chip");
+        tags.Bounds.Height.Should().Be(singleTags.Bounds.Height);
+        withMore.Bounds.Height.Should().Be(single.Bounds.Height, "o \"+N\" não cresce o cartão");
+
+        var chipRect = RectIn(chip, withMore);
+        var textRect = RectIn(text, withMore);
+        textRect.Center.Y.Should().BeApproximately(chipRect.Center.Y, 1, "o \"+N\" centrado com o chip");
+        (textRect.Left - chipRect.Right).Should().BeApproximately(14, 1, "o \"+N\" onde estava: 8 de espaço e 6 de padding");
+
+        // O toque nas bordas do alvo, fora do desenho do "+N", chega ao botão. O teste de toque usa o último quadro
+        // desenhado, então desenha um com a forma atual.
+        window.CaptureRenderedFrame();
+        var center = RectIn(text, window).Center;
+        foreach (var offset in new[] { new Point(0, -21), new Point(0, 21), new Point(-21, 0), new Point(21, 0) })
+        {
+            var hit = window.InputHitTest(center + offset) as Visual;
+            hit.Should().NotBeNull();
+            (hit == more || hit!.GetVisualAncestors().Contains(more)).Should().BeTrue($"o toque em {offset} chega ao \"+N\"");
+        }
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    // A chama da sequência tem tokens próprios: não depende da paleta de metas, que a PR das cores personalizadas
+    // reduz (GoalAmberFg sai do tema).
+    [Fact]
+    public Task Streak_flame_uses_its_own_tokens() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (_, view, _) = await TodayViewHarness.Show(360);
+        var tile = view.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("stat-icon") && b.Classes.Contains("streak"));
+        var path = tile.GetVisualDescendants().OfType<Path>().Single(p => p.Classes.Contains("stat-icon-path"));
+        view.TryFindResource("StreakFlameFg", out var fg).Should().BeTrue();
+        view.TryFindResource("StreakFlameBg", out var bg).Should().BeTrue();
+        path.Stroke.Should().NotBeNull().And.BeSameAs(fg);
+        tile.Background.Should().NotBeNull().And.BeSameAs(bg);
+        ((ISolidColorBrush)fg!).Color.Should().Be(Color.Parse("#E8B86D"));
+        ((ISolidColorBrush)bg!).Color.Should().Be(Color.Parse("#382E1A"));
         return true;
     }, TestContext.Current.CancellationToken);
 
@@ -413,6 +516,13 @@ public sealed class TodayPhoneTests
 
     private static Rect RectIn(Visual control, Visual relativeTo) =>
         new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(relativeTo)!.Value);
+
+    // O ShellView põe .compact abaixo do breakpoint; o harness não tem o Shell, então a janela faz o papel dele.
+    private static void MakeCompact(Window window)
+    {
+        window.Classes.Add("compact");
+        Settle(window);
+    }
 
     private static void Settle(Window window)
     {
