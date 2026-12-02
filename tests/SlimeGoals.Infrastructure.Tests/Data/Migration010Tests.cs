@@ -15,7 +15,7 @@ public class Migration010Tests
         var c = db.Anchor;
         MigrationRunner.Migrate(c, upTo: 9);
 
-        MigrationRunner.Migrate(c).Should().Be(10);
+        MigrationRunner.Migrate(c, upTo: 10).Should().Be(10);
 
         var rows = c.Query("SELECT id, name, color, updated_at, deleted_at FROM tags ORDER BY name").ToList();
         rows.Select(r => (string)r.name).Should().Equal("estudos", "medicamentos", "tarefas");
