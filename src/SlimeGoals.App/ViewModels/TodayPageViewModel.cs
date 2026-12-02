@@ -44,6 +44,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private Countdown? _entering;
     private Countdown? _inProgressPulse;
     private Countdown? _completedPulse;
+    // A primeira carga depois de voltar à página só registra as vistas: o que mudou fora dela não anima.
+    private bool _settleNextLoad;
 
     public override string Title => "Hoje";
 
@@ -274,6 +276,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     public override void Activate()
     {
         ShowCompleted = false;
+        _settleNextLoad = true;
         LoadCommand.Execute(null);
     }
 
@@ -326,7 +329,9 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             var chunkDraft = Goals.SelectMany(g => g.Chunks).FirstOrDefault(c => c.IsEditing);
             var shownBefore = Goals.Where(g => g.IsShown).Select(g => g.Goal.Id).ToHashSet();
             Goals.Clear();
-            foreach (var item in snapshot.Goals)
+            // Em cada vista, a ordem de criação (spec §4): cumprir uma meta não a manda para o fim da lista, e o cartão sai
+            // da vista do lugar em que estava.
+            foreach (var item in snapshot.Goals.OrderBy(g => g.Goal.CreatedAt))
             {
                 var card = new TodayGoalViewModel(item, snapshot.Timer, time,
                     todayCheckins.Where(c => c.GoalId == item.Goal.Id).ToList(), tagColors)
@@ -343,7 +348,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 }
                 Goals.Add(card);
             }
-            var arriving = TrackViews(shownBefore);
+            var arriving = TrackViews(shownBefore, animate: !_settleNextLoad);
+            _settleNextLoad = false;
             Filter.Refresh(Goals);
             Enter(arriving.Where(g => g.IsShown).ToList());
             RefreshViewEmpty();
@@ -904,13 +910,14 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// <summary>
     /// Compara a vista de cada meta com a da carga anterior. Cartão visível que muda de vista começa a partida; o que
     /// volta à vista de origem antes do fim cancela a dela, sem pulso. Devolve os que mudaram de vista sem estarem à
-    /// vista: os que chegarem à vista aberta entram crescendo, depois do filtro.
+    /// vista: os que chegarem à vista aberta entram crescendo, depois do filtro. Sem <paramref name="animate"/> (a carga
+    /// ao voltar à página), só registra a vista de cada meta.
     /// </summary>
-    private List<TodayGoalViewModel> TrackViews(HashSet<Guid> shownBefore)
+    private List<TodayGoalViewModel> TrackViews(HashSet<Guid> shownBefore, bool animate)
     {
         var arriving = new List<TodayGoalViewModel>();
         var ids = Goals.Select(g => g.Goal.Id).ToHashSet();
-        foreach (var gone in _departures.Keys.Where(id => !ids.Contains(id)).ToList())
+        foreach (var gone in _departures.Keys.Where(id => !animate || !ids.Contains(id)).ToList())
             StopDeparture(gone);
         foreach (var card in Goals)
         {
@@ -920,7 +927,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 if (departure.FromCompleted == card.InCompleted)
                     StopDeparture(id);
             }
-            else if (_views.TryGetValue(id, out var before) && before != card.InCompleted)
+            else if (animate && _views.TryGetValue(id, out var before) && before != card.InCompleted)
             {
                 if (shownBefore.Contains(id))
                     StartDeparture(id, before);

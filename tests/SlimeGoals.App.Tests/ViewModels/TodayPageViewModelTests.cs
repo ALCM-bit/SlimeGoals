@@ -843,6 +843,8 @@ public class TodayPageViewModelTests
 
         await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
         await page.LoadCommand.ExecutionTask!;
+        EndDepartures();
+        page.Completed.Should().Be(1);
         page.CompletedLabel.Should().Be("Concluída");
 
         await page.CompleteCommand.ExecuteAsync(Card(page, "Cama"));
@@ -2136,6 +2138,61 @@ public class TodayPageViewModelTests
         _changes.NotifyChanged();
         await page.LoadCommand.ExecutionTask!;
         Card(page, "Mesa").IsEntering.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Returning_to_today_does_not_animate_changes_made_elsewhere()
+    {
+        // Fora do Hoje (outra aba, virada do dia): uma meta foi cumprida e outra desfeita. Ao voltar, a lista já abre
+        // como está, sem partida, sem entrada e sem pulso.
+        var mesa = await Create("Mesa", Measure.Completion, 1);
+        var cama = await Create("Cama", Measure.Completion, 1);
+        await CheckinService.AdjustAsync(cama.Id, 1);
+        var page = await Loaded();
+        var pulses = RecordPulses(page);
+        page.Deactivate();
+        await CheckinService.AdjustAsync(mesa.Id, 1);
+        await CheckinService.AdjustAsync(cama.Id, -1);
+
+        page.Activate();
+        await page.LoadCommand.ExecutionTask!;
+
+        page.Goals.Should().AllSatisfy(g => (g.IsLeaving, g.IsCollapsing, g.IsEntering).Should().Be((false, false, false)));
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Cama");
+        (page.InProgress, page.Completed).Should().Be((1, 1));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        pulses.Should().BeEmpty();
+
+        // Depois de voltar, as mudanças feitas na tela animam de novo.
+        await page.UncompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        page.ShowCompleted.Should().BeFalse();
+        Card(page, "Mesa").IsEntering.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Leaving_card_keeps_its_place_in_the_list()
+    {
+        // A meta que muda de vista sai do lugar dela (spec §4, "com o cartão ainda no lugar"): em cada vista a ordem é a
+        // de criação, e cumprir a meta não a manda para o fim da lista antes da partida.
+        await Create("Mesa", Measure.Completion, 1);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Create("Cama", Measure.Completion, 1);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Create("Água");
+        var page = await Loaded();
+
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Mesa", "Cama", "Água");
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Cama"));
+        EndDepartures();
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Água");
+
+        page.ShowCompleted = true;
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Mesa", "Cama");
+        await page.UncompleteCommand.ExecuteAsync(Card(page, "Cama"));
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Mesa", "Cama");
+        await page.UncompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Mesa", "Cama");
     }
 
     [Fact]
