@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
@@ -72,12 +73,14 @@ public static class TodayViewHarness
         var page = context.NewPage();
         await page.LoadCommand.ExecuteAsync(null);
 
+        // O TodayView resolve GoalColorBrush (StaticResource) já no construtor, antes de a janela existir: os conversores
+        // vão para os recursos do aplicativo, como no App.axaml.
+        Application.Current!.Resources["GoalColorBrush"] = new GoalColorToBrushConverter();
+        Application.Current.Resources["IconGeometry"] = new IconKeyToGeometryConverter();
         var view = new TodayView { DataContext = page };
         var window = new Window { Width = width, Height = Height, Content = view, RequestedThemeVariant = ThemeVariant.Dark };
         // Os mesmos recursos e estilos do App.axaml (o tema Fluent vem do app headless).
         window.Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://SlimeGoals.App/")) { Source = new Uri("avares://SlimeGoals.App/Styles/Theme.axaml") });
-        window.Resources["IconGeometry"] = new IconKeyToGeometryConverter();
-        window.Resources["GoalColorBrush"] = new GoalColorToBrushConverter();
         window.Styles.Add(new StyleInclude(new Uri("avares://SlimeGoals.App/")) { Source = new Uri("avares://SlimeGoals.App/Styles/Controls.axaml") });
         window.Show();
         // O layout do Hoje (celular, topo ou lado) sai de um SizeChanged: espera assentar.
