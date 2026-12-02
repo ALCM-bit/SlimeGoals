@@ -15,7 +15,7 @@
 - Nada muda no Core, no banco nem na sincronização: "concluída" é o `IsMet` de hoje (`GoalProgress.IsMet`).
 - Nenhum controle novo: a troca é só pelos quadros ▷ (em andamento) e ✓ (concluídas), no desktop e no celular. O quadro da Sequência continua só informativo.
 - Vista padrão "Em andamento" ao abrir o app e sempre que a página Hoje volta a ficar ativa (`Activate`).
-- Vista de um cartão: "Concluídas" quando `IsMet` e o cronômetro dele não está ligado nem parado à espera de decisão; senão, "Em andamento".
+- Vista de um cartão: sem cronômetro, "Concluídas" quando `IsMet`; senão, "Em andamento". Com o cronômetro ligado ou parado à espera de decisão, o cartão fica na vista em que estava até o cronômetro acabar (sem vista anterior, "Em andamento"), para o controle não sumir da mão. Cartão do cronômetro fora de vista (outra vista ou filtro de tags): a faixa do cronômetro aparece.
 - Os números dos quadros contam os cartões de cada vista (o que a pessoa vê na lista), não mais `snapshot.Week.InProgress/Completed`.
 - Títulos da lista: "Metas de hoje" (celular) e "Suas metas de hoje" (desktop) em "Em andamento"; "Concluídas hoje" nas duas telas em "Concluídas".
 - Avisos: "Tudo feito por hoje." ("Em andamento" vazia, com metas no dia); "Nenhuma meta concluída hoje ainda." ("Concluídas" vazia). `EmptyMessage` (dia sem metas) e "Nenhuma meta de hoje com essas tags." continuam, este último só dentro da vista aberta.

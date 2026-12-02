@@ -56,7 +56,8 @@ Hoje as metas cumpridas já vão para o fim da lista, esmaecidas e com o selo de
   - "−" e desfazer: a meta volta para "Em andamento" quando deixa de estar cumprida.
   - "+" numa meta de quantidade: continua registrando além do alvo, sem mudar de vista.
   - O cronômetro e o "⋯" continuam como estão.
-- **Cronômetro ligado:** um cartão com o cronômetro em andamento não sai de "Em andamento" enquanto o cronômetro não parar. *Decisão minha*, para o controle não sumir da mão.
+- **Cronômetro ligado:** um cartão com o cronômetro ligado (rodando ou parado à espera de decisão) fica na vista em que estava, nas duas direções, até o cronômetro acabar (registrado ou descartado). Sem vista anterior, por exemplo ao abrir o app com o cronômetro já ligado numa meta cumprida, ele fica em "Em andamento". Quando o cronômetro acaba, vale a regra de sempre, com a animação se a vista mudar. *Decisão minha*, para o controle não sumir da mão.
+- **Faixa do cronômetro:** quando o cartão do cronômetro não está à vista (na outra vista ou escondido pelo filtro de tags), a faixa do cronômetro, a mesma de uma meta fora da lista de hoje, aparece com Parar e Descartar.
 - **Ordem:** em cada vista, a mesma de hoje, por data de criação.
 
 **A animação**, nas duas direções:
