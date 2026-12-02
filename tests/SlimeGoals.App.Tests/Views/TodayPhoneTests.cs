@@ -196,11 +196,13 @@ public sealed class TodayPhoneTests
     {
         var (_, view, _) = await TodayViewHarness.Show(width, WithReminderToday("Beber água"));
         var title = RectIn(Title(view), view);
-        var bell = RectIn(Bell(view), view);
+        var bell = RectIn(BellGlyph(view), view);
         var card = RectIn(Card(view), view);
         var hero = RectIn(Hero(view), view);
         var tiles = RectIn(Tiles(view), view);
 
+        // O desenho do sino (e não a caixa do botão, que tem padding) encosta na borda direita do conteúdo, como o
+        // título encosta na esquerda.
         bell.Center.Y.Should().BeApproximately(title.Center.Y, 1, "o sino centrado na altura do título");
         bell.Right.Should().BeApproximately(hero.Right, 1, "o sino encosta na borda direita do conteúdo");
         card.Left.Should().BeApproximately(hero.Left, 1, "o cartão alinha com o destaque à esquerda");
@@ -301,9 +303,83 @@ public sealed class TodayPhoneTests
         var card = RectIn(Card(view), view);
         (bell.Left > title.Right, card.Left > bell.Right).Should().Be((true, true));
         card.Top.Should().BeLessThan(title.Bottom, "no desktop o cartão fica na linha do título");
+        Header(view).IsVisualAncestorOf(Card(view)).Should().BeTrue("no desktop o cartão fica no cabeçalho");
         Header(view).GetVisualDescendants().OfType<Border>()
             .Single(b => b.Classes.Contains("today-header-sep")).IsEffectivelyVisible.Should().BeTrue();
         return true;
+    }, TestContext.Current.CancellationToken);
+
+    // O Hoje rola inteiro abaixo do título (decisão 14): no celular o cartão é o primeiro item da rolagem, não um
+    // pedaço fixo do cabeçalho.
+    [Fact]
+    public Task Phone_card_scrolls_with_the_page() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (_, view, _) = await TodayViewHarness.Show(360, WithReminderToday("Beber água"));
+        PageScroll(view).IsVisualAncestorOf(Card(view)).Should().BeTrue();
+        Header(view).IsVisualAncestorOf(Card(view)).Should().BeFalse();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    // O cartão troca de pai com a forma (code-behind): celular → topo → celular, e a pausa continua a mudá-lo.
+    [Fact]
+    public Task Card_follows_the_shape_when_the_window_resizes() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, page) = await TodayViewHarness.Show(360, WithReminderToday("Beber água"));
+        var root = view.FindControl<DockPanel>("PageRoot")!;
+        ShouldBeBelowTheTitle();
+
+        window.Width = 900;
+        Settle(window);
+        root.Classes.Should().Contain("top");
+        ShouldBeBesideTheBell();
+        await Toggle(window, page);
+        page.IsPaused.Should().BeTrue();
+        ShouldBeBesideTheBell();
+        ShouldSay("Lembretes pausados", "Retomar");
+
+        window.Width = 360;
+        Settle(window);
+        root.Classes.Should().Contain("phone");
+        ShouldBeBelowTheTitle();
+        ShouldSay("Lembretes pausados", "Retomar");
+        await Toggle(window, page);
+        page.IsPaused.Should().BeFalse();
+        ShouldBeBelowTheTitle();
+        ShouldSay("Beber água", null);
+        return true;
+
+        void ShouldBeBelowTheTitle()
+        {
+            var card = Card(view);
+            card.IsEffectivelyVisible.Should().BeTrue();
+            PageScroll(view).IsVisualAncestorOf(card).Should().BeTrue("no celular o cartão rola com a página");
+            var rect = RectIn(card, view);
+            var hero = RectIn(Hero(view), view);
+            (rect.Left, rect.Right).Should().Be((hero.Left, hero.Right));
+            rect.Top.Should().BeGreaterThan(RectIn(Title(view), view).Bottom);
+            rect.Bottom.Should().BeLessThan(hero.Top);
+        }
+
+        void ShouldBeBesideTheBell()
+        {
+            var card = Card(view);
+            card.IsEffectivelyVisible.Should().BeTrue();
+            Header(view).IsVisualAncestorOf(card).Should().BeTrue("no desktop o cartão volta ao cabeçalho");
+            var rect = RectIn(card, view);
+            rect.Left.Should().BeGreaterThan(RectIn(Bell(view), view).Right);
+            rect.Top.Should().BeLessThan(RectIn(Title(view), view).Bottom);
+        }
+
+        void ShouldSay(string text, string? button)
+        {
+            var card = Card(view);
+            card.GetVisualDescendants().OfType<TextBlock>().Should().Contain(t => t.IsEffectivelyVisible && t.Text == text);
+            var buttons = card.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string);
+            if (button is null)
+                buttons.Should().BeEmpty();
+            else
+                buttons.Should().Equal(button);
+        }
     }, TestContext.Current.CancellationToken);
 
     // Uma meta com lembrete a cada 2 h de from (09:00 se não dito) às 18:00 (quarta, 12:00 no relógio falso): o próximo
@@ -320,6 +396,11 @@ public sealed class TodayPhoneTests
 
     private static Button Bell(TodayView view) =>
         view.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("today-bell"));
+
+    private static Viewbox BellGlyph(TodayView view) => Bell(view).GetVisualDescendants().OfType<Viewbox>().Single();
+
+    private static ScrollViewer PageScroll(TodayView view) =>
+        view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Classes.Contains("page"));
 
     private static Border Card(TodayView view) =>
         view.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("next-notification"));
