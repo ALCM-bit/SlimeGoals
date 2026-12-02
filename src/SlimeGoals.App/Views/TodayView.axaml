@@ -401,6 +401,40 @@
     <Style Selector="TextBlock.today-list-title">
       <Setter Property="FontSize" Value="21" />
     </Style>
+    <!-- Quadros ▷ e ✓ como troca da vista: o RadioButton é só a área de toque, sem o círculo do Fluent; o visual é do
+         Border.stat dentro dele, com o mesmo tamanho de antes. O quadro aberto ganha o fundo e a borda de seleção, sempre
+         à vista. O foco do teclado é um anel por fora do quadro (margem negativa): não mexe no tamanho nem no conteúdo -->
+    <Style Selector="RadioButton.stat-toggle">
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="MinWidth" Value="0" />
+      <Setter Property="MinHeight" Value="0" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="VerticalAlignment" Value="Stretch" />
+      <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+      <Setter Property="VerticalContentAlignment" Value="Stretch" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Panel Background="{TemplateBinding Background}">
+            <ContentPresenter Content="{TemplateBinding Content}" />
+            <Border Name="PART_FocusRing" Margin="-4" CornerRadius="26" BorderThickness="2"
+                    BorderBrush="{DynamicResource PrimarySoft}" IsVisible="False" IsHitTestVisible="False" />
+          </Panel>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.stat-toggle:focus-visible /template/ Border#PART_FocusRing">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="RadioButton.stat-toggle:checked > Border.stat">
+      <Setter Property="Background" Value="{DynamicResource Selected}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimarySoft}" />
+    </Style>
+    <!-- No ponteiro, só um realce leve no quadro fechado; a seleção não depende dele -->
+    <Style Selector="RadioButton.stat-toggle:pointerover:not(:checked) > Border.stat">
+      <Setter Property="Background" Value="{DynamicResource NavHover}" />
+    </Style>
     <!-- Blocos do desktop: ícone num círculo e o número, centrados no bloco (decisão 24) -->
     <Style Selector="Grid.stat-wide">
       <Setter Property="ColumnSpacing" Value="10" />
@@ -728,40 +762,45 @@
             </Border>
 
             <!-- Ícone e número, no celular e no desktop; o nome fica na dica e no leitor de tela (decisão 24).
-                 O estilo stat-fit encolhe o conteúdo só no celular, e só quando não cabe -->
+                 O estilo stat-fit encolhe o conteúdo só no celular, e só quando não cabe. Os quadros ▷ e ✓ trocam a vista
+                 da lista (spec Concluidas_no_Hoje_v1 §4); o da sequência só informa -->
             <UniformGrid Classes="tiles">
-              <Border Classes="stat">
-                <ContentControl Classes="stat-fit">
-                  <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent"
-                        ToolTip.Tip="Em andamento" AutomationProperties.Name="Em andamento">
-                    <Border Classes="stat-icon progress">
-                      <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
-                      <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                          <Path Classes="stat-icon-path" Data="{StaticResource IconPlay}" />
-                        </Canvas>
-                      </Viewbox>
-                    </Border>
-                    <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding InProgress}" VerticalAlignment="Center" />
-                  </Grid>
-                </ContentControl>
-              </Border>
-              <Border Classes="stat">
-                <ContentControl Classes="stat-fit">
-                  <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent"
-                        ToolTip.Tip="{Binding CompletedLabel}" AutomationProperties.Name="{Binding CompletedLabel}">
-                    <Border Classes="stat-icon done">
-                      <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
-                      <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                          <Path Classes="stat-icon-path" Data="{StaticResource IconCheck}" />
-                        </Canvas>
-                      </Viewbox>
-                    </Border>
-                    <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding Completed}" VerticalAlignment="Center" />
-                  </Grid>
-                </ContentControl>
-              </Border>
+              <RadioButton Classes="stat-toggle" GroupName="today-view" IsChecked="{Binding IsInProgressView}"
+                           ToolTip.Tip="Em andamento" AutomationProperties.Name="Em andamento">
+                <Border Classes="stat">
+                  <ContentControl Classes="stat-fit">
+                    <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent">
+                      <Border Classes="stat-icon progress">
+                        <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
+                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Canvas Width="24" Height="24">
+                            <Path Classes="stat-icon-path" Data="{StaticResource IconPlay}" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                      <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding InProgress}" VerticalAlignment="Center" />
+                    </Grid>
+                  </ContentControl>
+                </Border>
+              </RadioButton>
+              <RadioButton Classes="stat-toggle" GroupName="today-view" IsChecked="{Binding ShowCompleted}"
+                           ToolTip.Tip="{Binding CompletedLabel}" AutomationProperties.Name="{Binding CompletedLabel}">
+                <Border Classes="stat">
+                  <ContentControl Classes="stat-fit">
+                    <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent">
+                      <Border Classes="stat-icon done">
+                        <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
+                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Canvas Width="24" Height="24">
+                            <Path Classes="stat-icon-path" Data="{StaticResource IconCheck}" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                      <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding Completed}" VerticalAlignment="Center" />
+                    </Grid>
+                  </ContentControl>
+                </Border>
+              </RadioButton>
               <Border Classes="stat streak">
                 <ContentControl Classes="stat-fit">
                   <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent"
@@ -851,8 +890,8 @@
 
             <!-- Cabeçalho da lista. A pausa fica no sino do cabeçalho da página, no celular e no desktop (decisão 25) -->
             <Grid Classes="today-list-header">
-              <TextBlock Classes="section-title phone-only" Text="Metas de hoje" VerticalAlignment="Center" />
-              <TextBlock Classes="section-title today-list-title wide-only" Text="Suas metas de hoje" VerticalAlignment="Center" />
+              <TextBlock Classes="section-title phone-only" Text="{Binding ListTitle}" VerticalAlignment="Center" />
+              <TextBlock Classes="section-title today-list-title wide-only" Text="{Binding ListTitleWide}" VerticalAlignment="Center" />
             </Grid>
 
             <!-- Filtro por tags: "Limpar" fixo à esquerda, só com seleção; os chips rolam de lado (nunca quebram) -->
@@ -939,6 +978,10 @@
                        HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" FontSize="15" Margin="0,24" />
             <StackPanel IsVisible="{Binding !IsEmpty}">
               <ItemsControl Classes="today-goals" ItemsSource="{Binding Goals}" Grid.IsSharedSizeScope="True" />
+              <!-- A vista aberta sem metas ("Tudo feito por hoje." ou nenhuma concluída), no lugar da lista -->
+              <TextBlock Classes="today-view-empty" Text="{Binding ViewEmptyMessage}" IsVisible="{Binding HasViewEmptyMessage}"
+                         Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" TextAlignment="Center"
+                         TextWrapping="Wrap" FontSize="15" Margin="0,24,0,24" />
               <TextBlock Text="Nenhuma meta de hoje com essas tags." IsVisible="{Binding Filter.IsFilteredEmpty}"
                          Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" FontSize="15" Margin="0,24,0,24" />
             </StackPanel>
