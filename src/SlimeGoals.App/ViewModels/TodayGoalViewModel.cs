@@ -36,6 +36,7 @@ public sealed partial class TodayGoalViewModel : ObservableObject
             PanelNote = _timer.Task; // a tarefa vira a nota do registro, e a pessoa pode editar
         }
         TaskInput = TimerTask;
+        InCompleted = IsMet && HasNoTimer;
         ShowsInCompleted = InCompleted;
         var records = IsDuration ? todayCheckins ?? [] : [];
         HasChunks = records.Count > 0;
@@ -90,10 +91,11 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     public bool IsMet { get; }
 
     /// <summary>
-    /// O cartão pertence à vista "Concluídas": a meta está cumprida e não há cronômetro nela, nem rodando nem parado à
-    /// espera de decisão (o tempo pode ainda mudar). Mais quantidade que a meta continua concluída.
+    /// O cartão pertence à vista "Concluídas". Sem cronômetro, quando a meta está cumprida (mais quantidade que a meta
+    /// continua concluída). Com o cronômetro dele ligado, rodando ou parado à espera de decisão, a página mantém a vista
+    /// em que o cartão estava, para o controle não sumir da mão; sem vista anterior, "Em andamento" (o valor inicial).
     /// </summary>
-    public bool InCompleted => IsMet && !IsTimerRunning && !IsTimerStopped;
+    public bool InCompleted { get; set; }
 
     // ---- Partida entre as vistas (spec Concluídas no Hoje §4, "A animação") ----
     /// <summary>

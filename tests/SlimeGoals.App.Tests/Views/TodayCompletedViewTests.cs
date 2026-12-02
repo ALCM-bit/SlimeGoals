@@ -198,6 +198,44 @@ public sealed class TodayCompletedViewTests
         return true;
     }, TestContext.Current.CancellationToken);
 
+    [Theory]
+    [InlineData(360)]
+    [InlineData(1100)]
+    public Task Timer_band_shows_when_its_card_is_in_the_other_view(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        // O cronômetro ligado em "Concluídas" deixa o cartão lá (revisão final #1); em "Em andamento", a faixa do
+        // cronômetro aparece no lugar dele, com Parar e Descartar.
+        var (window, view, page) = await TodayViewHarness.Show(width, async c =>
+        {
+            var goal = await c.GoalService.CreateAsync(NewDraft("Estudar") with { Target = 60, Measure = Measure.Duration, Unit = null },
+                TestContext.Current.CancellationToken);
+            await c.CheckinService.AdjustAsync(goal.Id, 60, ct: TestContext.Current.CancellationToken);
+            await c.GoalService.CreateAsync(NewDraft("Ler"), TestContext.Current.CancellationToken);
+        });
+        Click(window, Toggle(view, 1));
+        await page.StartTimerCommand.ExecuteAsync(page.Goals.Single(g => g.Title == "Estudar"));
+        Settle(window);
+        VisibleCards(view).Select(g => g.Title).Should().Equal("Estudar");
+        TimerBand(view).Should().BeNull();
+
+        Click(window, Toggle(view, 0));
+        VisibleCards(view).Select(g => g.Title).Should().Equal("Ler");
+        TimerBand(view).Should().NotBeNull();
+        TimerBand(view)!.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text)
+            .Should().Contain("Cronômetro rodando em \"Estudar\" · 0:00:00");
+        TimerBand(view)!.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Content)
+            .Should().Equal("Parar", "Descartar");
+
+        Click(window, Toggle(view, 1));
+        TimerBand(view).Should().BeNull();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    /// <summary>A faixa do cronômetro sem cartão à vista, se aparece.</summary>
+    private static Border? TimerBand(TodayView view) =>
+        view.GetVisualDescendants().OfType<Border>().SingleOrDefault(b => b.Classes.Contains("inline-panel") && b.IsEffectivelyVisible
+            && b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text?.StartsWith("Cronômetro", StringComparison.Ordinal) == true));
+
     private static async Task OneOpenAndOneMet(TodayHarnessContext c)
     {
         var open = await c.GoalService.CreateAsync(NewDraft("Ler"), TestContext.Current.CancellationToken);

@@ -35,6 +35,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private ITimer? _minuteTicker;
     private IReadOnlyList<UpcomingReminder> _upcoming = [];
     private SynchronizationContext? _ui;
+    private ActiveTimer? _activeTimer;
     private ActiveTimer? _offscreenTimer;
     private string _offscreenTitle = "";
 
@@ -164,7 +165,10 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     [ObservableProperty] public partial bool HasWeekBars { get; set; }
     [ObservableProperty] public partial string? ErrorMessage { get; set; }
 
-    /// <summary>Cronômetro de meta que não está na lista de hoje (ex.: dia inativo): faixa com Parar/Descartar.</summary>
+    /// <summary>
+    /// Cronômetro sem cartão à vista: meta fora da lista de hoje (ex.: dia inativo), cartão na outra vista ou escondido
+    /// pelo filtro de tags. Faixa com Parar/Descartar.
+    /// </summary>
     [ObservableProperty] public partial bool HasOffscreenTimer { get; set; }
     [ObservableProperty] public partial bool IsOffscreenTimerRunning { get; set; }
     [ObservableProperty] public partial string? OffscreenTimerText { get; set; }
@@ -304,6 +308,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 if (e.PropertyName == nameof(TodayTagFilterViewModel.HasSelection))
                     RefreshViewEmpty();
             };
+            // Seleção, vista ou recarga mudaram o que está à vista: a faixa do cronômetro acompanha.
+            Filter.Applied += (_, _) => RefreshOffscreenTimer();
             if (account is not null)
                 account.StatusChanged += (_, _) => OnUi(() => _ = RefreshSyncWarningAsync());
         }
@@ -350,6 +356,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             }
             var arriving = TrackViews(shownBefore, animate: !_settleNextLoad);
             _settleNextLoad = false;
+            _activeTimer = snapshot.Timer;
+            _offscreenTitle = snapshot.TimerGoal?.Title ?? "meta removida";
             Filter.Refresh(Goals);
             Enter(arriving.Where(g => g.IsShown).ToList());
             RefreshViewEmpty();
@@ -363,10 +371,6 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 // Com nome gravado, o rascunho só fica à vista no modo de edição.
                 running.IsEditingTask = !draft.IsSwitchingTask && running.TimerTask is not null;
             }
-            var shownInCard = Goals.Any(g => g.IsTimerRunning || g.IsTimerStopped);
-            _offscreenTimer = shownInCard ? null : snapshot.Timer;
-            _offscreenTitle = snapshot.TimerGoal?.Title ?? "meta removida";
-            HasOffscreenTimer = _offscreenTimer is not null;
             FocusBandText = session switch
             {
                 null => null,
@@ -374,8 +378,6 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 { FinishedAt: not null } => "Pomodoro concluído. Escolha o destino do tempo na aba Tempo.",
                 _ => "Sessão de Pomodoro em andamento.",
             };
-            IsOffscreenTimerRunning = _offscreenTimer is { StoppedAt: null };
-            UpdateOffscreenText();
             WeekPercent = snapshot.Week.Percent;
             CountViews();
             if (snapshot.Timer is { StoppedAt: null })
@@ -834,6 +836,18 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         UpdateOffscreenText();
     }
 
+    /// <summary>
+    /// A faixa do cronômetro aparece quando nenhum cartão à vista mostra o cronômetro: a meta não está na lista de hoje,
+    /// o cartão está na outra vista ou o filtro de tags o esconde.
+    /// </summary>
+    private void RefreshOffscreenTimer()
+    {
+        _offscreenTimer = Goals.Any(g => g.IsShown && !g.HasNoTimer) ? null : _activeTimer;
+        HasOffscreenTimer = _offscreenTimer is not null;
+        IsOffscreenTimerRunning = _offscreenTimer is { StoppedAt: null };
+        UpdateOffscreenText();
+    }
+
     private void UpdateOffscreenText() => OffscreenTimerText = _offscreenTimer switch
     {
         null => null,
@@ -911,7 +925,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// Compara a vista de cada meta com a da carga anterior. Cartão visível que muda de vista começa a partida; o que
     /// volta à vista de origem antes do fim cancela a dela, sem pulso. Devolve os que mudaram de vista sem estarem à
     /// vista: os que chegarem à vista aberta entram crescendo, depois do filtro. Sem <paramref name="animate"/> (a carga
-    /// ao voltar à página), só registra a vista de cada meta.
+    /// ao voltar à página), só registra a vista de cada meta. Cartão com cronômetro ligado fica na vista em que estava
+    /// (a de origem, se estava saindo, o que cancela a partida); sem vista anterior, em "Em andamento".
     /// </summary>
     private List<TodayGoalViewModel> TrackViews(HashSet<Guid> shownBefore, bool animate)
     {
@@ -922,6 +937,9 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         foreach (var card in Goals)
         {
             var id = card.Goal.Id;
+            if (!card.HasNoTimer)
+                card.InCompleted = _departures.TryGetValue(id, out var leaving) ? leaving.FromCompleted
+                    : _views.GetValueOrDefault(id);
             if (_departures.TryGetValue(id, out var departure))
             {
                 if (departure.FromCompleted == card.InCompleted)
@@ -1061,8 +1079,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     }
 
     /// <summary>
-    /// As contagens seguem os cartões de cada vista (cronômetro ligado conta em andamento; o que está saindo, na vista
-    /// de onde sai), não o snapshot da semana.
+    /// As contagens seguem os cartões de cada vista (cronômetro ligado conta na vista em que o cartão está; o que está
+    /// saindo, na vista de onde sai), não o snapshot da semana.
     /// </summary>
     private void CountViews() =>
         (InProgress, Completed) = (Goals.Count(g => !g.ShowsInCompleted), Goals.Count(g => g.ShowsInCompleted));

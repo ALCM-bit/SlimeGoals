@@ -897,7 +897,7 @@
               </Grid>
             </Border>
 
-            <!-- Cronômetro de meta fora da lista de hoje (ex.: dia inativo): ainda dá para parar ou descartar -->
+            <!-- Cronômetro sem cartão à vista (meta fora da lista de hoje, cartão na outra vista ou escondido pelo filtro): ainda dá para parar ou descartar -->
             <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasOffscreenTimer}">
               <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                 <TextBlock Text="{Binding OffscreenTimerText}" VerticalAlignment="Center" TextWrapping="Wrap" />

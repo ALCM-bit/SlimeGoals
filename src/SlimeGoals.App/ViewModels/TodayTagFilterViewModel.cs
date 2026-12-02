@@ -131,5 +131,11 @@ public sealed partial class TodayTagFilterViewModel : ObservableObject
         HasSelection = any;
         SummaryText = any ? $"{shown} de {inView} metas" : null;
         IsFilteredEmpty = any && shown == 0;
+        Applied?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>
+    /// Depois de cada aplicação (seleção, vista ou recarga): a página confere se o cartão do cronômetro continua à vista.
+    /// </summary>
+    public event EventHandler? Applied;
 }

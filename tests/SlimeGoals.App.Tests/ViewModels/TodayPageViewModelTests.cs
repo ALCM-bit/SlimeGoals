@@ -1841,21 +1841,180 @@ public class TodayPageViewModelTests
         page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Água");
     }
 
+    // Cronômetro ligado (rodando ou parado à espera de decisão): o cartão fica na vista em que estava até o cronômetro
+    // acabar (revisão final #1). Antes, um cronômetro numa meta cumprida a mandava para "Em andamento", e ligar o ▶ dentro
+    // de "Concluídas" tirava o cartão da frente da pessoa, com o tempo correndo sem nada na tela para pará-lo.
     [Fact]
-    public async Task Running_timer_keeps_a_met_goal_in_progress()
+    public async Task Starting_a_timer_in_completed_keeps_the_card_in_completed()
+    {
+        var goal = await Create("Estudar", Measure.Duration, 60, unit: null);
+        await CheckinService.AdjustAsync(goal.Id, 60, null);
+        await Create("Água");
+        var page = await Loaded();
+        page.ShowCompleted = true;
+        var pulses = RecordPulses(page);
+
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        var study = Card(page, "Estudar");
+        (study.IsTimerRunning, study.InCompleted, study.IsShown, study.IsLeaving).Should().Be((true, true, true, false));
+        (page.InProgress, page.Completed, page.ViewEmptyMessage, page.HasOffscreenTimer).Should().Be((1, 1, null, false));
+
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        (study.IsShown, study.IsLeaving).Should().Be((true, false));
+        await page.StopTimerCommand.ExecuteAsync(study);
+        study = Card(page, "Estudar");
+        (study.IsTimerStopped, study.InCompleted, study.IsShown, study.IsLeaving).Should().Be((true, true, true, false));
+        (page.InProgress, page.Completed, page.HasOffscreenTimer).Should().Be((1, 1, false));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        pulses.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Timer_card_keeps_its_view_until_the_timer_ends_then_departs()
     {
         var goal = await Create("Estudar", Measure.Duration, 60, unit: null);
         await CheckinService.AdjustAsync(goal.Id, 60, null);
         var page = await Loaded();
-        Card(page, "Estudar").InCompleted.Should().BeTrue();
+        page.ShowCompleted = true;
+        var pulses = RecordPulses(page);
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+
+        // Tirar o tempo com o cronômetro rodando: a meta deixa de estar cumprida, mas o cartão fica em "Concluídas".
+        var card = Card(page, "Estudar");
+        card.ResetPanel(open: true);
+        card.PanelRemoves = true;
+        card.PanelMinutesInput = 1;
+        await page.ConfirmPanelCommand.ExecuteAsync(card);
+        var study = Card(page, "Estudar");
+        (study.IsMet, study.IsTimerRunning, study.InCompleted, study.IsShown, study.IsLeaving)
+            .Should().Be((false, true, true, true, false));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        (study.IsShown, page.InProgress, page.Completed).Should().Be((true, 0, 1));
+        pulses.Should().BeEmpty();
+
+        // O cronômetro acaba: vale a regra de sempre, e o cartão sai para "Em andamento" com a animação.
+        await page.DiscardTimerCommand.ExecuteAsync(study);
+        study = Card(page, "Estudar");
+        (study.HasNoTimer, study.InCompleted, study.IsShown, study.IsLeaving).Should().Be((true, false, true, true));
+        _time.Advance(TodayListMotion.Departure);
+        (study.IsShown, study.IsLeaving, page.InProgress, page.Completed).Should().Be((false, false, 1, 0));
+        pulses.Should().Equal("▷");
+    }
+
+    [Fact]
+    public async Task Timer_in_progress_keeps_a_goal_that_becomes_met_until_the_timer_ends()
+    {
+        await Create("Estudar", Measure.Duration, 60, unit: null);
+        var page = await Loaded();
+        var pulses = RecordPulses(page);
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+
+        var card = Card(page, "Estudar");
+        card.ResetPanel(open: true);
+        card.PanelMinutesInput = 1;
+        await page.ConfirmPanelCommand.ExecuteAsync(card);
+        var study = Card(page, "Estudar");
+        (study.IsMet, study.InCompleted, study.IsShown, study.IsLeaving).Should().Be((true, false, true, false));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        (study.IsShown, page.InProgress, page.Completed).Should().Be((true, 1, 0));
+
+        await page.DiscardTimerCommand.ExecuteAsync(study);
+        study = Card(page, "Estudar");
+        (study.InCompleted, study.IsShown, study.IsLeaving).Should().Be((true, true, true));
+        _time.Advance(TodayListMotion.Departure);
+        (study.IsShown, page.InProgress, page.Completed).Should().Be((false, 0, 1));
+        pulses.Should().Equal("✓");
+    }
+
+    [Fact]
+    public async Task Starting_a_timer_on_a_leaving_card_keeps_it_where_it_is()
+    {
+        // Desfeita dentro de "Concluídas", a meta começa a sair; o ▶ tocado antes do fim a mantém à vista, sem pulso.
+        var goal = await Create("Estudar", Measure.Duration, 60, unit: null);
+        await CheckinService.AdjustAsync(goal.Id, 60, null);
+        var page = await Loaded();
+        page.ShowCompleted = true;
+        var pulses = RecordPulses(page);
+        var card = Card(page, "Estudar");
+        card.ResetPanel(open: true);
+        card.PanelRemoves = true;
+        card.PanelMinutesInput = 1;
+        await page.ConfirmPanelCommand.ExecuteAsync(card);
+        Card(page, "Estudar").IsLeaving.Should().BeTrue();
+        _time.Advance(TimeSpan.FromMilliseconds(100));
 
         await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
-        (Card(page, "Estudar").IsMet, Card(page, "Estudar").InCompleted).Should().Be((true, false));
-        (page.InProgress, page.Completed).Should().Be((1, 0));
+        var study = Card(page, "Estudar");
+        (study.IsTimerRunning, study.InCompleted, study.IsShown, study.IsLeaving, study.IsCollapsing)
+            .Should().Be((true, true, true, false, false));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        (study.IsShown, study.IsLeaving, page.InProgress, page.Completed, page.HasOffscreenTimer)
+            .Should().Be((true, false, 0, 1, false));
+        pulses.Should().BeEmpty();
+    }
 
-        await page.StopTimerCommand.ExecuteAsync(Card(page, "Estudar"));
-        (Card(page, "Estudar").IsTimerStopped, Card(page, "Estudar").InCompleted).Should().Be((true, false));
+    [Fact]
+    public async Task Timer_without_history_goes_to_in_progress()
+    {
+        // O app abre com um cronômetro já ligado numa meta cumprida: sem vista anterior, o cartão fica em "Em andamento".
+        var goal = await Create("Estudar", Measure.Duration, 60, unit: null);
+        await CheckinService.AdjustAsync(goal.Id, 60, null);
+        await _timers.TryStartAsync(new ActiveTimer(goal.Id, Now.AddMinutes(-5)));
+
+        var page = await Loaded();
+
+        var study = Card(page, "Estudar");
+        (study.IsMet, study.InCompleted, study.IsShown, page.HasOffscreenTimer).Should().Be((true, false, true, false));
         (page.InProgress, page.Completed).Should().Be((1, 0));
+        page.ShowCompleted = true;
+        (study.IsShown, page.HasOffscreenTimer).Should().Be((false, true));
+        page.ViewEmptyMessage.Should().Be("Nenhuma meta concluída hoje ainda.");
+    }
+
+    [Fact]
+    public async Task Timer_band_shows_when_its_card_is_in_the_other_view()
+    {
+        await Create("Estudar", Measure.Duration, 3600, unit: null);
+        var page = await Loaded();
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        page.HasOffscreenTimer.Should().BeFalse();
+        _time.Advance(TimeSpan.FromSeconds(12 * 60 + 40));
+
+        page.ShowCompleted = true;
+        (page.HasOffscreenTimer, page.IsOffscreenTimerRunning, page.OffscreenTimerText)
+            .Should().Be((true, true, "Cronômetro rodando em \"Estudar\" · 0:12:40"));
+
+        // Uma recarga (sincronização, notificação) mantém a faixa enquanto o cartão está na outra vista.
+        _changes.NotifyChanged();
+        await page.LoadCommand.ExecutionTask!;
+        page.HasOffscreenTimer.Should().BeTrue();
+        await page.StopOffscreenTimerCommand.ExecuteAsync(null);
+        (page.HasOffscreenTimer, page.IsOffscreenTimerRunning, page.OffscreenTimerText)
+            .Should().Be((true, false, Dur("Cronômetro parado em \"Estudar\" · 12 min 40 s")));
+
+        page.ShowCompleted = false;
+        (Card(page, "Estudar").IsShown, Card(page, "Estudar").IsTimerStopped, page.HasOffscreenTimer)
+            .Should().Be((true, true, false));
+    }
+
+    [Fact]
+    public async Task Timer_band_shows_when_its_card_is_filtered_out()
+    {
+        await GoalService.CreateAsync(new GoalDraft("Estudar", Recurrence.Daily, 3600, "book", GoalColor.Green, 60,
+            new TimeOnly(8, 0), new TimeOnly(20, 0), WeekDays.All, null, null, Measure.Duration, null) with
+        { Tags = ["estudos"] });
+        await CreateTagged("Mesa", "casa");
+        var page = await Loaded();
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+
+        page.Filter.ToggleCommand.Execute(page.Filter.Chips.Single(c => c.Name == "casa"));
+        (Card(page, "Estudar").IsShown, page.HasOffscreenTimer, page.OffscreenTimerText)
+            .Should().Be((false, true, "Cronômetro rodando em \"Estudar\" · 0:00:00"));
+        await page.LoadCommand.ExecuteAsync(null);
+        page.HasOffscreenTimer.Should().BeTrue("a seleção sobrevive à recarga, e o cartão continua escondido");
+
+        page.Filter.ClearCommand.Execute(null);
+        (Card(page, "Estudar").IsShown, page.HasOffscreenTimer).Should().Be((true, false));
     }
 
     [Fact]
@@ -1884,10 +2043,11 @@ public class TodayPageViewModelTests
         var page = await Loaded();
         await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
         await page.CompleteCommand.ExecuteAsync(Card(page, "Cama"));
+        // Estudar já estava em "Concluídas": o cronômetro ligado não a tira de lá (revisão final #1).
         await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
         EndDepartures();
 
-        (page.InProgress, page.Completed).Should().Be((2, 2));
+        (page.InProgress, page.Completed).Should().Be((1, 3));
         page.Goals.Count(g => !g.InCompleted).Should().Be(page.InProgress);
         page.Goals.Count(g => g.InCompleted).Should().Be(page.Completed);
         page.ShowCompleted = true;
@@ -2117,7 +2277,7 @@ public class TodayPageViewModelTests
     }
 
     [Fact]
-    public async Task Stopping_the_timer_of_a_met_goal_departs_it()
+    public async Task Registering_the_timer_that_meets_the_goal_departs_it()
     {
         await Create("Estudar", Measure.Duration, 60, unit: null);
         var page = await Loaded();
