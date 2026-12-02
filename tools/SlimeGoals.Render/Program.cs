@@ -94,6 +94,8 @@ if (which is "narrow" or "time")
     RenderTime(360, 760);
     RenderTime(412, 915);
     RenderTime(1100, 720);
+    // Monitor de pé: a sessão no meio da altura e o relógio grande (spec Cores_barra_e_Pomodoro_v1 §4)
+    RenderTime(1080, 1920);
 }
 if (which == "mascot")
     RenderMascot();

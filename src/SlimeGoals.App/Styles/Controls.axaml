@@ -786,6 +786,11 @@
   <Style Selector="DockPanel.focus-page">
     <Setter Property="VerticalAlignment" Value="Top" />
   </Style>
+  <!-- Sessão aberta (rodando, esperando o toque ou no fim): no meio da altura também no desktop, para a tela alta
+       (spec Cores_barra_e_Pomodoro_v1 §4.1). Antes do .compact: no celular a página continua esticada -->
+  <Style Selector="DockPanel.focus-page.session">
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
   <Style Selector=".compact DockPanel.focus-page">
     <Setter Property="VerticalAlignment" Value="Stretch" />
   </Style>
