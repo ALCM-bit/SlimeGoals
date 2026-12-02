@@ -69,23 +69,10 @@
                 </Button>
               </Grid>
 
-              <!-- As quatro cores: gravam ao escolher -->
-              <ItemsControl ItemsSource="{Binding Colors}" IsVisible="{Binding IsPickingColor}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <StackPanel Orientation="Horizontal" Spacing="8" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                  <DataTemplate x:DataType="vm:ColorOption">
-                    <Button Classes="ghost icon" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}"
-                            Command="{Binding #RowRoot.((vm:TagRowViewModel)DataContext).PickColorCommand}"
-                            CommandParameter="{Binding Color}">
-                      <Ellipse Width="28" Height="28" Fill="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
-                    </Button>
-                  </DataTemplate>
-                </ItemsControl.ItemTemplate>
-              </ItemsControl>
+              <!-- As cores: gravam ao escolher (a personalizada, no "Pronto" da roda) -->
+              <Panel IsVisible="{Binding IsPickingColor}">
+                <views:ColorChoice DataContext="{Binding ColorChoice}" />
+              </Panel>
 
               <!-- Renomear: o campo com ✓ e ✕ (padrão do campo da tarefa no Hoje) -->
               <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" IsVisible="{Binding IsEditing}">

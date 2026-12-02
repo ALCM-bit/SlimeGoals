@@ -17,7 +17,7 @@ Os componentes abaixo mantêm suas próprias licenças.
 
 | Pacote | Licença |
 |---|---|
-| Avalonia, Avalonia.Desktop, Avalonia.Android, Avalonia.Themes.Fluent | MIT |
+| Avalonia, Avalonia.Desktop, Avalonia.Android, Avalonia.Themes.Fluent, Avalonia.Controls.ColorPicker | MIT |
 | Avalonia.Headless, Avalonia.Skia (ferramenta de render) | MIT |
 | Xamarin.AndroidX.*, Xamarin.Kotlin.*, Xamarin.KotlinX.*, Xamarin.Google.Guava.ListenableFuture, Xamarin.JSpecify, Xamarin.Jetbrains.Annotations (dependências do Android) | MIT (bindings) e Apache-2.0 |
 | CommunityToolkit.Mvvm | MIT |

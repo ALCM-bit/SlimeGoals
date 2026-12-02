@@ -78,11 +78,6 @@ public sealed partial class TagsSettingsViewModel : ObservableObject
         var n => $"{n} tags",
     };
 
-    public IReadOnlyList<ColorOption> Colors { get; } =
-    [
-        new(GoalColor.Purple, "Roxo"), new(GoalColor.Pink, "Rosa"), new(GoalColor.Amber, "Âmbar"), new(GoalColor.Green, "Verde"),
-    ];
-
     [ObservableProperty] public partial bool IsCreating { get; private set; }
 
     [ObservableProperty]
@@ -181,6 +176,7 @@ public sealed partial class TagRowViewModel : ObservableObject
         Name = summary.Name;
         DisplayName = TagText.Display(Name);
         Color = summary.Color;
+        ColorChoice = new ColorChoiceViewModel(Color, color => PickColorCommand.Execute(color));
         _goalCount = summary.ActiveGoals + summary.ArchivedGoals;
         UsageText = BuildUsage(summary);
         DeleteQuestion = _goalCount switch
@@ -203,7 +199,8 @@ public sealed partial class TagRowViewModel : ObservableObject
 
     public string DeleteQuestion { get; }
 
-    public IReadOnlyList<ColorOption> Colors => _owner.Colors;
+    /// <summary>O seletor aberto pelo botão da cor: escolher grava na hora (<see cref="PickColorAsync"/>).</summary>
+    public ColorChoiceViewModel ColorChoice { get; }
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsIdle))]
@@ -243,13 +240,20 @@ public sealed partial class TagRowViewModel : ObservableObject
         EditError = old.EditError;
         MergeQuestion = old.MergeQuestion;
         IsPickingColor = old.IsPickingColor;
+        ColorChoice.Draft = old.ColorChoice.Draft;
+        ColorChoice.IsCustomOpen = old.ColorChoice.IsCustomOpen;
         IsEditing = old.IsEditing;
         IsConfirmingDelete = old.IsConfirmingDelete;
         IsConfirmingMerge = old.IsConfirmingMerge;
     }
 
     [RelayCommand]
-    private void TogglePicker() => IsPickingColor = !IsPickingColor;
+    private void TogglePicker()
+    {
+        IsPickingColor = !IsPickingColor;
+        if (!IsPickingColor)
+            ColorChoice.CancelCustomCommand.Execute(null); // reabrir mostra a paleta, e não a roda de antes
+    }
 
     /// <summary>Grava a cor escolhida e fecha as cores.</summary>
     [RelayCommand]

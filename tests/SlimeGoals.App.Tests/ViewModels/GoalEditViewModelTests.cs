@@ -41,7 +41,7 @@ public class GoalEditViewModelTests
         vm.Recurrence.Should().Be(Recurrence.Daily);
         vm.Target.Should().Be(1);
         vm.SelectedIcon.Key.Should().Be("target");
-        vm.SelectedColor.Color.Should().Be(GoalColor.Purple);
+        vm.ColorChoice.Selected.Should().Be(GoalColor.Purple);
         (vm.ReminderHoursInput, vm.ReminderMinutesInput).Should().Be((1m, 0m));
         vm.ActiveFrom.Should().Be(new TimeSpan(8, 0, 0));
         vm.ActiveUntil.Should().Be(new TimeSpan(20, 0, 0));
@@ -63,7 +63,7 @@ public class GoalEditViewModelTests
         vm.Recurrence.Should().Be(Recurrence.Weekly);
         vm.Target.Should().Be(5);
         vm.SelectedIcon.Key.Should().Be("book");
-        vm.SelectedColor.Color.Should().Be(GoalColor.Pink);
+        vm.ColorChoice.Selected.Should().Be(GoalColor.Pink);
         vm.ActiveFrom.Should().Be(new TimeSpan(9, 0, 0));
         vm.ActiveUntil.Should().Be(new TimeSpan(18, 0, 0));
         vm.Days.Where(d => d.IsSelected).Select(d => d.Day).Should().Equal(
@@ -185,12 +185,36 @@ public class GoalEditViewModelTests
     }
 
     [Fact]
+    public async Task A_custom_color_opens_as_custom_and_is_kept_on_save()
+    {
+        var goal = await Existing(d => d with { Color = GoalColor.Parse("#123ABC") });
+        var vm = Edit(goal);
+
+        (vm.ColorChoice.IsCustom, vm.ColorChoice.Selected).Should().Be((true, GoalColor.Parse("#123ABC")));
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        (await _repo.GetAsync(goal.Id))!.Color.Should().Be(GoalColor.Parse("#123ABC"));
+    }
+
+    [Fact]
+    public async Task A_new_palette_color_is_saved()
+    {
+        var goal = await Existing();
+        var vm = Edit(goal);
+
+        vm.ColorChoice.PickCommand.Execute(vm.ColorChoice.Options.Single(c => c.Color == GoalColor.Lime));
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        (await _repo.GetAsync(goal.Id))!.Color.Should().Be(GoalColor.Lime);
+    }
+
+    [Fact]
     public async Task Save_new_creates_goal_and_closes_with_true()
     {
         var vm = New();
         vm.Title = "  Beber água ";
         vm.SelectedIcon = vm.Icons.Single(i => i.Key == "water");
-        vm.SelectedColor = vm.Colors.Single(c => c.Color == GoalColor.Green);
+        vm.ColorChoice.PickCommand.Execute(vm.ColorChoice.Options.Single(c => c.Color == GoalColor.Green));
         vm.Target = 8;
 
         await vm.SaveCommand.ExecuteAsync(null);
