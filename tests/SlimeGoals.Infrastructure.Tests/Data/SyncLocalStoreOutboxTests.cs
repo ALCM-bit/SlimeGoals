@@ -217,7 +217,7 @@ public class SyncLocalStoreOutboxTests : IDisposable
 
         items.Select(i => (i.RecordId, i.Kind, i.IsDelete)).Should().Equal(
             (tag.Id, SyncRecordKind.Tag, false), (link.Id, SyncRecordKind.GoalTag, false));
-        SyncCodec.DecodeTag(items[0].Payload!).Should().Be(tag);
+        SyncCodec.DecodeTag(items[0].Payload!, SyncCodec.FormatVersion).Should().Be(tag);
         SyncCodec.DecodeGoalTag(items[1].Payload!).Should().Be(link);
     }
 

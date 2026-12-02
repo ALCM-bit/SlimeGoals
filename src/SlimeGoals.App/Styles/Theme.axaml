@@ -72,13 +72,9 @@
   <SolidColorBrush x:Key="HeroBubble" Color="#FFFFFF" />
   <SolidColorBrush x:Key="HeroBubbleText" Color="#2B2150" />
 
-  <!-- Paleta de metas (campo goals.color): fundo suave + ícone -->
-  <SolidColorBrush x:Key="GoalPurpleBg" Color="#2A2145" />
-  <SolidColorBrush x:Key="GoalPurpleFg" Color="#B9A3F0" />
-  <SolidColorBrush x:Key="GoalPinkBg" Color="#3A2133" />
-  <SolidColorBrush x:Key="GoalPinkFg" Color="#F0A3C4" />
+  <!-- A cor das metas e das tags sai de GoalColorTones (spec Cores_barra_e_Pomodoro_v1 §5.1), e não daqui. Estes três
+       ficaram para a pausa do Pomodoro (verde) e o aviso (âmbar), com os mesmos tons da paleta -->
   <SolidColorBrush x:Key="GoalAmberBg" Color="#382E1A" />
-  <SolidColorBrush x:Key="GoalAmberFg" Color="#E8B86D" />
   <SolidColorBrush x:Key="GoalGreenBg" Color="#1E3B33" />
   <SolidColorBrush x:Key="GoalGreenFg" Color="#7FD1AE" />
 

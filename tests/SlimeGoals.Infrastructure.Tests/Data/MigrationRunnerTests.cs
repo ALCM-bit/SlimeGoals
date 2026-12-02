@@ -6,7 +6,7 @@ namespace SlimeGoals.Infrastructure.Tests.Data;
 
 public class MigrationRunnerTests
 {
-    private const int Latest = 10;
+    private const int Latest = 11;
 
     private const string GoalColumns =
         "id, title, recurrence, target, icon, color, reminder_every_min, active_from, active_until, active_days, created_at, updated_at";
@@ -121,7 +121,8 @@ public class Migration002Tests
         const string select = "SELECT id, title, recurrence, target, icon, color, reminder_every_min, active_from, active_until, active_days, start_date, end_date, created_at, updated_at, archived_at, deleted_at FROM goals WHERE id IN ('d','w') ORDER BY id";
         var before = db.Anchor.Query(select).Select(r => (IDictionary<string, object>)r).ToList();
 
-        MigrationRunner.Migrate(db.Anchor);
+        // Até a 010: a 011 troca a cor de propósito (Migration011Tests)
+        MigrationRunner.Migrate(db.Anchor, upTo: 10);
 
         db.Anchor.Query(select).Select(r => (IDictionary<string, object>)r).Should().BeEquivalentTo(before);
     }
@@ -220,7 +221,7 @@ public class MigrationRunnerConcurrencyTests
                     return MigrationRunner.Migrate(c);
                 }));
 
-                (await Task.WhenAll(runs)).Should().AllBeEquivalentTo(10);
+                (await Task.WhenAll(runs)).Should().AllBeEquivalentTo(11);
             }
             finally
             {

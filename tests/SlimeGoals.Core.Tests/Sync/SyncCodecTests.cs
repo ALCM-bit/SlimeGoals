@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using SlimeGoals.Core.Domain;
 using SlimeGoals.Core.Sync;
 
@@ -28,6 +29,10 @@ public class SyncCodecTests
         UpdatedAt = T0.AddHours(1),
         ArchivedAt = T0.AddDays(2),
     };
+
+    /// <summary>O mesmo conteúdo como um aparelho do formato 1 a 3 o mandaria: a cor pelo nome, e não em RGB.</summary>
+    private static string WithLegacyColor(string json, string name) =>
+        Regex.Replace(json, "\"color\":\"#[0-9A-F]{6}\"", $"\"color\":\"{name}\"");
 
     [Fact]
     public void Goal_round_trips()
@@ -96,14 +101,14 @@ public class SyncCodecTests
         var duration = FullGoal() with { Measure = Measure.Duration, Unit = null, Target = 90 };
         var quantity = FullGoal() with { Target = 90 };
 
-        SyncCodec.DecodeGoal(SyncCodec.Encode(duration), 1).Target.Should().Be(5400);
-        SyncCodec.DecodeGoal(SyncCodec.Encode(duration), 2).Target.Should().Be(90);
-        SyncCodec.DecodeGoal(SyncCodec.Encode(quantity), 1).Target.Should().Be(90);
+        SyncCodec.DecodeGoal(WithLegacyColor(SyncCodec.Encode(duration), "Amber"), 1).Target.Should().Be(5400);
+        SyncCodec.DecodeGoal(WithLegacyColor(SyncCodec.Encode(duration), "Amber"), 2).Target.Should().Be(90);
+        SyncCodec.DecodeGoal(WithLegacyColor(SyncCodec.Encode(quantity), "Amber"), 1).Target.Should().Be(90);
     }
 
     [Theory]
     [InlineData(0)]
-    [InlineData(4)]
+    [InlineData(5)]
     public void Goal_of_unreadable_version_throws_FormatException(int version)
     {
         var act = () => SyncCodec.DecodeGoal(SyncCodec.Encode(FullGoal()), version);
@@ -114,7 +119,7 @@ public class SyncCodecTests
     public void Format_1_duration_goal_target_that_overflows_throws_FormatException()
     {
         var huge = FullGoal() with { Measure = Measure.Duration, Unit = null, Target = int.MaxValue / 60 + 1 };
-        var act = () => SyncCodec.DecodeGoal(SyncCodec.Encode(huge), 1);
+        var act = () => SyncCodec.DecodeGoal(WithLegacyColor(SyncCodec.Encode(huge), "Amber"), 1);
         act.Should().Throw<FormatException>();
     }
 
@@ -149,9 +154,9 @@ public class SyncCodecTests
     public void Tag_roundtrips()
     {
         var tag = new Tag { Id = TagIds.ForTag("saúde"), Name = "saúde", Color = GoalColor.Pink, UpdatedAt = T0, DeletedAt = T0.AddDays(1) };
-        SyncCodec.DecodeTag(SyncCodec.Encode(tag)).Should().BeEquivalentTo(tag);
+        SyncCodec.DecodeTag(SyncCodec.Encode(tag), SyncCodec.FormatVersion).Should().BeEquivalentTo(tag);
         var live = tag with { DeletedAt = null };
-        SyncCodec.DecodeTag(SyncCodec.Encode(live)).Should().BeEquivalentTo(live);
+        SyncCodec.DecodeTag(SyncCodec.Encode(live), SyncCodec.FormatVersion).Should().BeEquivalentTo(live);
     }
 
     [Fact]
@@ -170,9 +175,9 @@ public class SyncCodecTests
         var json = SyncCodec.Encode(new Tag { Id = Guid.NewGuid(), Name = "Estudos", Color = GoalColor.Purple, UpdatedAt = T0 });
         var link = SyncCodec.Encode(new GoalTag { Id = Guid.NewGuid(), GoalId = Guid.NewGuid(), TagName = "Estudos", UpdatedAt = T0 });
         var empty = SyncCodec.Encode(new Tag { Id = Guid.NewGuid(), Name = "", Color = GoalColor.Purple, UpdatedAt = T0 });
-        var act1 = () => SyncCodec.DecodeTag(json);
+        var act1 = () => SyncCodec.DecodeTag(json, SyncCodec.FormatVersion);
         var act2 = () => SyncCodec.DecodeGoalTag(link);
-        var act3 = () => SyncCodec.DecodeTag(empty);
+        var act3 = () => SyncCodec.DecodeTag(empty, SyncCodec.FormatVersion);
         act1.Should().Throw<FormatException>();
         act2.Should().Throw<FormatException>();
         act3.Should().Throw<FormatException>();
@@ -181,15 +186,62 @@ public class SyncCodecTests
     [Fact]
     public void Goal_format_3_reads_like_format_2()
     {
-        SyncCodec.FormatVersion.Should().Be(3);
-        var json = SyncCodec.Encode(FullGoal());
+        var json = WithLegacyColor(SyncCodec.Encode(FullGoal()), "Amber");
         SyncCodec.DecodeGoal(json, 3).Should().BeEquivalentTo(SyncCodec.DecodeGoal(json, 2));
     }
 
     [Fact]
-    public void Format_4_is_unreadable()
+    public void Format_5_is_unreadable()
     {
-        var act = () => SyncCodec.DecodeGoal(SyncCodec.Encode(FullGoal()), 4);
-        act.Should().Throw<FormatException>();
+        SyncCodec.FormatVersion.Should().Be(4);
+        var goal = () => SyncCodec.DecodeGoal(SyncCodec.Encode(FullGoal()), 5);
+        var tag = () => SyncCodec.DecodeTag(SyncCodec.Encode(NewTag(GoalColor.Pink)), 5);
+        goal.Should().Throw<FormatException>();
+        tag.Should().Throw<FormatException>();
+    }
+
+    // Formato 4: a cor como #RRGGBB (spec Cores_barra_e_Pomodoro_v1 §5.2)
+    private static Tag NewTag(GoalColor color) =>
+        new() { Id = TagIds.ForTag("saúde"), Name = "saúde", Color = color, UpdatedAt = T0 };
+
+    [Fact]
+    public void Format_4_carries_any_rgb_color()
+    {
+        var color = GoalColor.Parse("#123ABC");
+        var goal = FullGoal() with { Color = color };
+        var tag = NewTag(color);
+
+        SyncCodec.Encode(goal).Should().Contain("\"color\":\"#123ABC\"");
+        SyncCodec.Encode(tag).Should().Contain("\"color\":\"#123ABC\"");
+        SyncCodec.DecodeGoal(SyncCodec.Encode(goal), 4).Should().BeEquivalentTo(goal);
+        SyncCodec.DecodeTag(SyncCodec.Encode(tag), 4).Should().BeEquivalentTo(tag);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Older_formats_read_the_color_by_name(int version)
+    {
+        var json = WithLegacyColor(SyncCodec.Encode(FullGoal()), "Pink");
+        SyncCodec.DecodeGoal(json, version).Color.Should().Be(GoalColor.Pink);
+    }
+
+    [Fact]
+    public void Format_3_tag_reads_the_color_by_name() =>
+        SyncCodec.DecodeTag(WithLegacyColor(SyncCodec.Encode(NewTag(GoalColor.Purple)), "Amber"), 3)
+            .Color.Should().Be(GoalColor.Amber);
+
+    [Fact]
+    public void Color_in_the_other_format_is_FormatException()
+    {
+        var nameIn4 = () => SyncCodec.DecodeGoal(WithLegacyColor(SyncCodec.Encode(FullGoal()), "Pink"), 4);
+        var tagNameIn4 = () => SyncCodec.DecodeTag(WithLegacyColor(SyncCodec.Encode(NewTag(GoalColor.Pink)), "Pink"), 4);
+        var rgbIn3 = () => SyncCodec.DecodeGoal(SyncCodec.Encode(FullGoal() with { Color = GoalColor.Parse("#123ABC") }), 3);
+        var tagRgbIn3 = () => SyncCodec.DecodeTag(SyncCodec.Encode(NewTag(GoalColor.Parse("#123ABC"))), 3);
+        nameIn4.Should().Throw<FormatException>();
+        tagNameIn4.Should().Throw<FormatException>();
+        rgbIn3.Should().Throw<FormatException>();
+        tagRgbIn3.Should().Throw<FormatException>();
     }
 }

@@ -3,12 +3,13 @@
              xmlns:vm="using:SlimeGoals.App.ViewModels"
              xmlns:conv="using:SlimeGoals.App.Converters"
              xmlns:services="using:SlimeGoals.Core.Services"
+             xmlns:views="using:SlimeGoals.App.Views"
              x:Class="SlimeGoals.App.Views.PomodoroView"
              x:DataType="vm:PomodoroViewModel">
   <!-- Subaba Pomodoro (spec Pomodoro §4 e §6). Três momentos: o preparo, a sessão rodando e a tela de fim. O conteúdo rola;
        as ações ficam presas embaixo no celular e logo abaixo do conteúdo no desktop (estilo focus-page), na mesma coluna.
        Espaçamentos só de 4, 8, 12, 16 e 24. -->
-  <DockPanel Classes="focus-page">
+  <DockPanel Classes="focus-page" Classes.session="{Binding !IsPreparing}">
     <StackPanel DockPanel.Dock="Bottom" Classes="focus-column" Spacing="12" Margin="0,16,0,0">
       <!-- O erro de um toque. Se for o mesmo motivo de "Começar" desligado, a faixa do motivo já diz -->
       <Border Classes="warning-band">
@@ -266,10 +267,16 @@
                   <Binding Path="!IsConfirmingEnd" />
                 </MultiBinding>
               </StackPanel.IsVisible>
+              <!-- Crescem com a altura da página numa tela alta (spec Cores_barra_e_Pomodoro_v1 §4.2). A altura é a do
+                   PomodoroView, que ocupa o que sobra da aba, e não a do conteúdo: o tamanho não volta para si mesmo -->
               <TextBlock Classes="focus-digits" Classes.break="{Binding IsBreak}" Classes.paused="{Binding IsPaused}"
-                         Text="{Binding MinutesText}" />
+                         Text="{Binding MinutesText}"
+                         FontSize="{Binding $parent[views:PomodoroView].Bounds.Height, Converter={x:Static views:FocusClockSize.Converter}}"
+                         LineHeight="{Binding $parent[views:PomodoroView].Bounds.Height, Converter={x:Static views:FocusClockSize.Converter}}" />
               <TextBlock Classes="focus-digits" Classes.break="{Binding IsBreak}" Classes.paused="{Binding IsPaused}"
-                         Text="{Binding SecondsText}" />
+                         Text="{Binding SecondsText}"
+                         FontSize="{Binding $parent[views:PomodoroView].Bounds.Height, Converter={x:Static views:FocusClockSize.Converter}}"
+                         LineHeight="{Binding $parent[views:PomodoroView].Bounds.Height, Converter={x:Static views:FocusClockSize.Converter}}" />
             </StackPanel>
             <!-- O mesmo tempo numa linha (47:12), enquanto o campo da subatividade ou um painel de baixo precisa da altura:
                  nada fica cortado a 320 px -->

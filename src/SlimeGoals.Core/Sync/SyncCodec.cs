@@ -11,11 +11,13 @@ namespace SlimeGoals.Core.Sync;
 /// Formato 2: metas de tempo e os registros delas em segundos. O formato 1 (minutos) ainda chega de aparelhos antigos e
 /// é lido com conversão ×60 (spec Segundos_nas_metas_de_tempo_v1 §4.5); só se envia o formato atual.
 /// Formato 3: tags e ligações de meta (spec Tags_v1 §4.4); a meta e o registro de check-in não mudam.
+/// Formato 4: a cor da meta e da tag como <c>#RRGGBB</c> (spec Cores_barra_e_Pomodoro_v1 §5.2). Do 1 ao 3 ela vinha pelo
+/// nome (<c>Purple</c>, <c>Pink</c>, <c>Amber</c>, <c>Green</c>) e ainda é lida assim.
 /// </summary>
 public static partial class SyncCodec
 {
     /// <summary>Versão que este aparelho envia.</summary>
-    public const int FormatVersion = 3;
+    public const int FormatVersion = 4;
 
     /// <summary>Versão mais antiga que este aparelho ainda lê.</summary>
     public const int MinReadableVersion = 1;
@@ -62,7 +64,7 @@ public static partial class SyncCodec
             Measure = ParseEnum<Measure>(dto.Measure, "measure"),
             Unit = dto.Unit,
             Icon = Required(dto.Icon, "icon"),
-            Color = ParseEnum<GoalColor>(dto.Color, "color"),
+            Color = ParseColor(dto.Color, version),
             ReminderEveryMinutes = Required(dto.ReminderEveryMinutes, "reminderEveryMinutes"),
             ActiveFrom = ParseTime(Required(dto.ActiveFrom, "activeFrom")),
             ActiveUntil = ParseTime(Required(dto.ActiveUntil, "activeUntil")),
@@ -123,15 +125,16 @@ public static partial class SyncCodec
     }, SyncJsonContext.Default.TagDto);
 
     /// <exception cref="FormatException">Conteúdo inválido, nome não normalizado ou fora das regras de <see cref="TagName"/>.</exception>
-    public static Tag DecodeTag(string json) => Read(() =>
+    public static Tag DecodeTag(string json, int version) => Read(() =>
     {
+        EnsureReadable(version);
         var dto = JsonSerializer.Deserialize(json, SyncJsonContext.Default.TagDto) ?? throw new FormatException("Conteúdo vazio.");
         var name = RequiredTagName(dto.Name, "name");
         return new Tag
         {
             Id = TagIds.ForTag(name),
             Name = name,
-            Color = ParseEnum<GoalColor>(dto.Color, "color"),
+            Color = ParseColor(dto.Color, version),
             UpdatedAt = ParseInstant(Required(dto.UpdatedAt, "updatedAt")),
             DeletedAt = ParseOptionalInstant(dto.DeletedAt),
         };
@@ -213,6 +216,13 @@ public static partial class SyncCodec
 
     private static string Required(string? value, string field) =>
         value ?? throw new FormatException($"Campo ausente: {field}.");
+
+    /// <summary>Do formato 1 ao 3, o nome de uma das quatro cores antigas; a partir do 4, <c>#RRGGBB</c>.</summary>
+    private static GoalColor ParseColor(string? value, int version)
+    {
+        var text = Required(value, "color");
+        return version < 4 ? GoalColor.FromLegacyName(text) : GoalColor.Parse(text);
+    }
 
     private static TEnum ParseEnum<TEnum>(string? value, string field) where TEnum : struct, Enum
     {

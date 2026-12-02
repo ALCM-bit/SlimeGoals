@@ -48,7 +48,8 @@
           <views:TodayTimerTask IsVisible="{Binding IsTimerRunning}" />
 
           <!-- Barra na largura do cartão: igual em todos, sem depender dos botões ao lado do texto -->
-          <ProgressBar Classes="goal" Minimum="0" Maximum="1" Value="{Binding Fraction}" />
+          <ProgressBar Classes="goal" Minimum="0" Maximum="1" views:ProgressAnimation.Value="{Binding Fraction}"
+                       views:ProgressAnimation.Key="{Binding Goal.Id, StringFormat=card-{0}}" />
 
           <!-- Tags da meta: a primeira e o "+N" (decisão 25), só se ela tem tags -->
           <views:TodayGoalTags IsVisible="{Binding HasTags}" HorizontalAlignment="Left" />
@@ -131,7 +132,8 @@
             <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="10">
               <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource Muted}" FontSize="14"
                          TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProgressText}" />
-              <ProgressBar Classes="goal" Minimum="0" Maximum="1" Value="{Binding Fraction}" />
+              <ProgressBar Classes="goal" Minimum="0" Maximum="1" views:ProgressAnimation.Value="{Binding Fraction}"
+                           views:ProgressAnimation.Key="{Binding Goal.Id, StringFormat=row-{0}}" />
             </StackPanel>
 
             <views:TodayGoalActions Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" />
@@ -707,7 +709,8 @@
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*" MaxWidth="170" />
                     </Grid.ColumnDefinitions>
-                    <ProgressBar Classes="hero" Minimum="0" Maximum="100" Value="{Binding WeekPercent}" />
+                    <ProgressBar Classes="hero" Minimum="0" Maximum="100" views:ProgressAnimation.Value="{Binding WeekPercent}"
+                                 views:ProgressAnimation.Key="week" />
                   </Grid>
                 </StackPanel>
                 <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding HasMascot}">

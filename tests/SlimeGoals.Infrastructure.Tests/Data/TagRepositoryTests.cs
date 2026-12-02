@@ -14,8 +14,8 @@ public class TagRepositoryTests : IDisposable
 
     public void Dispose() => _db.Dispose();
 
-    private static Tag NewTag(string name, GoalColor color = GoalColor.Pink) =>
-        new() { Id = TagIds.ForTag(name), Name = name, Color = color, UpdatedAt = T0 };
+    private static Tag NewTag(string name, GoalColor? color = null) =>
+        new() { Id = TagIds.ForTag(name), Name = name, Color = color ?? GoalColor.Pink, UpdatedAt = T0 };
 
     private static GoalTag NewLink(Guid goalId, string name) =>
         new() { Id = TagIds.ForLink(goalId, name), GoalId = goalId, TagName = name, UpdatedAt = T0 };

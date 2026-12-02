@@ -143,18 +143,7 @@
 
           <StackPanel Classes="field">
             <TextBlock Classes="field-label" Text="Cor" />
-            <ListBox Classes="color-picker" ItemsSource="{Binding Colors}" SelectedItem="{Binding SelectedColor}"
-                     SelectionMode="Single,AlwaysSelected" AutomationProperties.Name="Cor">
-              <ListBox.ItemsPanel>
-                <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-              </ListBox.ItemsPanel>
-              <ListBox.ItemTemplate>
-                <DataTemplate x:DataType="vm:ColorOption">
-                  <Ellipse Width="28" Height="28" ToolTip.Tip="{Binding Name}" AutomationProperties.Name="{Binding Name}"
-                           Fill="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
-                </DataTemplate>
-              </ListBox.ItemTemplate>
-            </ListBox>
+            <views:ColorChoice DataContext="{Binding ColorChoice}" />
           </StackPanel>
 
           <StackPanel Classes="field">

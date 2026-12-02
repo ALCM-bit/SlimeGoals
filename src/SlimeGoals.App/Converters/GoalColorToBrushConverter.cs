@@ -1,5 +1,4 @@
 using System.Globalization;
-using Avalonia;
 using Avalonia.Data;
 using Avalonia.Data.Converters;
 using SlimeGoals.Core.Domain;
@@ -7,21 +6,17 @@ using SlimeGoals.Core.Domain;
 namespace SlimeGoals.App.Converters;
 
 /// <summary>
-/// <see cref="GoalColor"/> + parâmetro "Bg" ou "Fg" → pincel do tema (<c>Goal{Cor}{Bg|Fg}</c>, spec §11).
-/// Assim as cores continuam vindo só dos tokens de Theme.axaml.
+/// <see cref="GoalColor"/> + parâmetro "Fg" (a cor) ou "Bg" (o fundo suave do mesmo matiz) → pincel
+/// (spec Cores_barra_e_Pomodoro_v1 §5.1). Os tons saem de <see cref="GoalColorTones"/>.
 /// </summary>
 public sealed class GoalColorToBrushConverter : IValueConverter
 {
-    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => (value, parameter) switch
     {
-        if (value is not GoalColor color || parameter is not ("Bg" or "Fg"))
-            return BindingOperations.DoNothing;
-
-        var app = Application.Current;
-        return app is not null && app.TryGetResource($"Goal{color}{parameter}", app.ActualThemeVariant, out var brush)
-            ? brush
-            : BindingOperations.DoNothing;
-    }
+        (GoalColor color, "Fg") => GoalColorTones.Brush(color),
+        (GoalColor color, "Bg") => GoalColorTones.Brush(GoalColorTones.Background(color)),
+        _ => BindingOperations.DoNothing,
+    };
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

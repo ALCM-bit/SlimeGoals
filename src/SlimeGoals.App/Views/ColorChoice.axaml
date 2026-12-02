@@ -1,0 +1,71 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:SlimeGoals.App.ViewModels"
+             xmlns:conv="using:SlimeGoals.App.Converters"
+             xmlns:views="using:SlimeGoals.App.Views"
+             x:Class="SlimeGoals.App.Views.ColorChoice"
+             x:DataType="vm:ColorChoiceViewModel">
+  <!-- Seletor de cor da meta e da tag (spec Cores_barra_e_Pomodoro_v1 §5.4): as 12 da paleta, quebrando linha, e a
+       "Personalizada", que abre a roda logo abaixo. A roda só troca a cor no "Pronto". -->
+  <StackPanel Spacing="10">
+    <!-- A largura das linhas vem do code-behind (SwatchRowWidth): 7 + 6 ou 5 + 5 + 3, nunca uma bolinha sozinha -->
+    <ItemsControl x:Name="SwatchList" ItemsSource="{Binding Swatches}" HorizontalAlignment="Left">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <WrapPanel ItemSpacing="8" LineSpacing="8" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.DataTemplates>
+        <DataTemplate x:DataType="vm:ColorOption">
+          <Button Classes="ghost swatch" AutomationProperties.Name="{Binding Name}" ToolTip.Tip="{Binding Name}"
+                  Command="{Binding $parent[views:ColorChoice].((vm:ColorChoiceViewModel)DataContext).PickCommand}"
+                  CommandParameter="{Binding}">
+            <Border Classes="swatch-ring" Classes.selected="{Binding IsSelected}">
+              <Ellipse Width="28" Height="28"
+                       Fill="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
+            </Border>
+          </Button>
+        </DataTemplate>
+        <DataTemplate x:DataType="vm:CustomSwatch">
+          <Button Classes="ghost swatch" AutomationProperties.Name="Personalizada" ToolTip.Tip="Personalizada"
+                  DataContext="{Binding $parent[views:ColorChoice].DataContext}" x:DataType="vm:ColorChoiceViewModel"
+                  Command="{Binding OpenCustomCommand}">
+            <Border Classes="swatch-ring" Classes.selected="{Binding IsCustom}">
+              <!-- O anel do espectro; no meio, a cor personalizada escolhida (ou o fundo, enquanto não há) -->
+              <Grid Width="28" Height="28">
+                <Ellipse Classes="spectrum" />
+                <Ellipse Width="16" Height="16" Fill="{DynamicResource Surface}" IsVisible="{Binding !IsCustom}" />
+                <Ellipse Width="16" Height="16" IsVisible="{Binding IsCustom}"
+                         Fill="{Binding Selected, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
+              </Grid>
+            </Border>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.DataTemplates>
+    </ItemsControl>
+
+    <Border Classes="inline-panel" IsVisible="{Binding IsCustomOpen}">
+      <StackPanel Spacing="10">
+        <!-- A roda (matiz e saturação), o brilho embaixo, a amostra e o hexadecimal. O brilho para em 70 %: abaixo disso a
+             cor some no fundo escuro (o "Pronto" ainda clareia o que chegar mais escuro pelo hexadecimal) -->
+        <ColorSpectrum Classes="color-wheel" Shape="Ring" Components="HueSaturation" MinValue="70"
+                       Color="{Binding Draft, Mode=TwoWay, Converter={x:Static conv:GoalColorToColorConverter.Instance}}"
+                       AutomationProperties.Name="Roda de cores" />
+        <views:LegibleValueSlider Classes="color-value" Orientation="Horizontal" ColorModel="Hsva"
+                     ColorComponent="Component3" IsAlphaVisible="False"
+                     Color="{Binding Draft, Mode=TwoWay, Converter={x:Static conv:GoalColorToColorConverter.Instance}}"
+                     AutomationProperties.Name="Brilho" />
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <Ellipse Width="28" Height="28" VerticalAlignment="Center"
+                   Fill="{Binding Draft, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
+          <TextBox Text="{Binding DraftHex}" Width="120" MaxLength="7" MinHeight="44" VerticalContentAlignment="Center"
+                   AutomationProperties.Name="Cor em hexadecimal" />
+        </StackPanel>
+        <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right">
+          <Button Classes="ghost" Content="Cancelar" Command="{Binding CancelCustomCommand}" />
+          <Button Classes="primary" Content="Pronto" Command="{Binding ConfirmCustomCommand}" />
+        </StackPanel>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

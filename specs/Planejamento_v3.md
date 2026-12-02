@@ -336,6 +336,9 @@ Referência visual: `design/v4-bento-desktop.html` (desktop) e `design/v3-hoje-m
 | `amber`  | `#382E1A` | `#E8B86D` |
 | `green`  | `#1E3B33` | `#7FD1AE` |
 
+Paleta ampliada e cor personalizada: ver `Cores_barra_e_Pomodoro_v1.md` §5. Desde a migração 011 o campo guarda `#RRGGBB`
+(as quatro chaves acima viraram o RGB do ícone), e o fundo suave sai da cor, e não mais desta tabela.
+
 **Forma e tipografia:** fonte Figtree (pesos 400–800) embutida; cantos de 14–16 px em controles, 22–28 px em cartões/tiles e navegação; sem sombras fortes; espaçamento em múltiplos de 4; alvos de toque ≥ 44 px. Implementar como `ResourceDictionary` em `Theme.axaml` e usar apenas via `DynamicResource`.
 
 **Elementos dos protótipos fora do MVP** (sem dado correspondente; voltam quando houver): nome/saudação do usuário e avatar, calendário mensal de check-ins, "Onde você mais rende", comparação com a semana anterior ("8% acima"), "Última nota", "Atividade recente", tags. A contagem regressiva do próximo lembrete pode entrar na Fase 4b, pois usa o `ReminderPlanner`.

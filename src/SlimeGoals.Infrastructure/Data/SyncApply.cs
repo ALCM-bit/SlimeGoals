@@ -236,7 +236,7 @@ internal sealed class SyncApply
 
     private async Task ApplyTagAsync(IncomingRecord record, SyncEnvelope envelope, Guid deviceId)
     {
-        var tag = Decode(envelope, SyncCodec.DecodeTag, t => t.Id);
+        var tag = Decode(envelope, json => SyncCodec.DecodeTag(json, envelope.Version), t => t.Id);
         if (tag is null)
         {
             await KeepUnreadableAsync(record);

@@ -94,6 +94,8 @@ if (which is "narrow" or "time")
     RenderTime(360, 760);
     RenderTime(412, 915);
     RenderTime(1100, 720);
+    // Monitor de pé: a sessão no meio da altura e o relógio grande (spec Cores_barra_e_Pomodoro_v1 §4)
+    RenderTime(1080, 1920);
 }
 if (which == "mascot")
     RenderMascot();
@@ -763,6 +765,16 @@ void Render(bool phone, string suffix, int width, int height)
         .GetVisualDescendants().OfType<ScrollViewer>().First().ScrollToEnd();
     Pump();
     Capture("goal-edit-end");
+    // A cor personalizada já escolhida e a roda aberta de novo (spec Cores_barra_e_Pomodoro_v1 §5.4)
+    var colorChoice = goals.Editor.ColorChoice;
+    colorChoice.OpenCustomCommand.Execute(null);
+    colorChoice.Draft = GoalColor.Parse("#5FB0E8");
+    colorChoice.ConfirmCustomCommand.Execute(null);
+    colorChoice.OpenCustomCommand.Execute(null);
+    Pump();
+    window.GetVisualDescendants().OfType<ColorChoice>().Single().BringIntoView();
+    Pump();
+    Capture("goal-edit-color");
     goals.Editor = null;
 
     reports.Mode = ReportMode.Week;
@@ -805,6 +817,10 @@ void Render(bool phone, string suffix, int width, int height)
         tags.NewName = "organização da casa";
         Pump();
         Capture("settings-tags-edit");
+        // A roda aberta na primeira linha, logo abaixo das 12 cores
+        tags.Rows[0].ColorChoice.OpenCustomCommand.Execute(null);
+        Pump();
+        Capture("settings-tags-color");
     }
 
     void Show(string name, PageViewModel page)

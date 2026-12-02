@@ -53,11 +53,7 @@ public sealed partial class GoalEditViewModel : ObservableObject
         IsMeasureLocked = measureLocked;
 
         Icons = GoalIcons.All.Select(IconOption.From).ToList();
-        Colors =
-        [
-            new(GoalColor.Purple, "Roxo"), new(GoalColor.Pink, "Rosa"),
-            new(GoalColor.Amber, "Âmbar"), new(GoalColor.Green, "Verde"),
-        ];
+        ColorChoice = new ColorChoiceViewModel(existing?.Color ?? GoalColor.Purple);
         Days =
         [
             new(WeekDays.Monday, "S", "Segunda"), new(WeekDays.Tuesday, "T", "Terça"),
@@ -82,7 +78,6 @@ public sealed partial class GoalEditViewModel : ObservableObject
             _durationMinutes = existing.Target % 3600 / 60;
         }
         SelectedIcon = IconOption.From(GoalIcons.Get(existing?.Icon ?? GoalIcons.DefaultKey));
-        SelectedColor = Colors.Single(c => c.Color == (existing?.Color ?? GoalColor.Purple));
         ActiveFrom = (existing?.ActiveFrom ?? new TimeOnly(8, 0)).ToTimeSpan();
         ActiveUntil = (existing?.ActiveUntil ?? new TimeOnly(20, 0)).ToTimeSpan();
         StartDate = existing?.StartDate?.ToDateTime(TimeOnly.MinValue);
@@ -105,7 +100,8 @@ public sealed partial class GoalEditViewModel : ObservableObject
     public string PageTitle => IsNew ? "Nova meta" : "Editar meta";
 
     public IReadOnlyList<IconOption> Icons { get; }
-    public IReadOnlyList<ColorOption> Colors { get; }
+    /// <summary>A paleta e a cor personalizada; a escolha só vale ao salvar.</summary>
+    public ColorChoiceViewModel ColorChoice { get; }
     public IReadOnlyList<DayOption> Days { get; }
 
     /// <summary>O quadro de tags; os nomes marcados vão no rascunho ao salvar.</summary>
@@ -186,7 +182,6 @@ public sealed partial class GoalEditViewModel : ObservableObject
         OnPropertyChanged(nameof(TargetInput));
     }
     [ObservableProperty] public partial IconOption SelectedIcon { get; set; }
-    [ObservableProperty] public partial ColorOption SelectedColor { get; set; }
     private decimal? _reminderHours;
     private decimal? _reminderMinutes;
 
@@ -306,7 +301,7 @@ public sealed partial class GoalEditViewModel : ObservableObject
 
     private static readonly HashSet<string> Inputs =
     [
-        nameof(Title), nameof(Recurrence), nameof(Measure), nameof(Unit), nameof(Target), nameof(SelectedIcon), nameof(SelectedColor),
+        nameof(Title), nameof(Recurrence), nameof(Measure), nameof(Unit), nameof(Target), nameof(SelectedIcon),
         nameof(ActiveFrom), nameof(ActiveUntil), nameof(StartDate), nameof(EndDate),
     ];
 
@@ -336,7 +331,7 @@ public sealed partial class GoalEditViewModel : ObservableObject
             _ => Target,
         };
         draft = new GoalDraft(
-            Title, Recurrence, target, SelectedIcon.Key, SelectedColor.Color,
+            Title, Recurrence, target, SelectedIcon.Key, ColorChoice.Selected,
             (int)Math.Round((ReminderHoursInput ?? 0) * 60 + (ReminderMinutesInput ?? 0), MidpointRounding.AwayFromZero),
             TimeOnly.FromTimeSpan(ActiveFrom ?? TimeSpan.Zero),
             TimeOnly.FromTimeSpan(ActiveUntil ?? new TimeSpan(23, 59, 0)),

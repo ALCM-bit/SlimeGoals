@@ -1,7 +1,7 @@
 <Project>
   <PropertyGroup>
-    <!-- Os seis pacotes do Avalonia na mesma versão. O Dependabot só enxerga os do SlimeGoals.slnx (o Android precisa
-         do workload e a Render está fora das soluções); atualizando um deles, ele troca esta propriedade e os seis
+    <!-- Os sete pacotes do Avalonia na mesma versão. O Dependabot só enxerga os do SlimeGoals.slnx (o Android precisa
+         do workload e a Render está fora das soluções); atualizando um deles, ele troca esta propriedade e os sete
          seguem juntos. -->
     <AvaloniaVersion>12.2.0</AvaloniaVersion>
   </PropertyGroup>
@@ -10,6 +10,7 @@
     <PackageVersion Include="Avalonia" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.Desktop" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="$(AvaloniaVersion)" />
+    <PackageVersion Include="Avalonia.Controls.ColorPicker" Version="$(AvaloniaVersion)" />
     <!-- Head Android (src/SlimeGoals.Android) -->
     <PackageVersion Include="Avalonia.Android" Version="$(AvaloniaVersion)" />
     <PackageVersion Include="Xamarin.AndroidX.Core.SplashScreen" Version="1.0.1.15" />
