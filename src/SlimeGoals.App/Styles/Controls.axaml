@@ -562,25 +562,10 @@
     <Setter Property="FontSize" Value="28" />
     <Setter Property="FontWeight" Value="Bold" />
   </Style>
-  <Style Selector="TextBlock.stat-unit">
-    <Setter Property="FontSize" Value="16" />
-    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
-    <Setter Property="VerticalAlignment" Value="Bottom" />
-    <Setter Property="Margin" Value="4,0,0,5" />
-  </Style>
   <!-- Valor no detalhe da barra dos Relatórios: à direita do nome na tela larga (na estreita, embaixo; ver .compact).
        A coluna vem do estilo, e não do XAML, para o estilo estreito conseguir trocá-la. -->
   <Style Selector="TextBlock.bar-detail-value">
     <Setter Property="Grid.Column" Value="2" />
-  </Style>
-  <!-- Legenda do valor: ao lado dele na tela larga, para os três blocos terem as mesmas duas linhas -->
-  <Style Selector="TextBlock.stat-caption">
-    <Setter Property="Grid.Column" Value="2" />
-    <Setter Property="FontSize" Value="12" />
-    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
-    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-    <Setter Property="VerticalAlignment" Value="Bottom" />
-    <Setter Property="Margin" Value="8,0,0,7" />
   </Style>
   <Style Selector="Border.hero">
     <Setter Property="Background" Value="{DynamicResource HeroBrush}" />
@@ -1108,16 +1093,9 @@
     <Setter Property="Width" Value="110" />
     <Setter Property="Height" Value="110" />
   </Style>
-  <!-- 10 px dos lados: a 320 px, "andamento" (66 px a 13 px) não cabia nos 65 px que sobravam com 12, e o Wrap o
-       partia em "andament/o" (o WrapWithOverflow do Avalonia 12 parte do mesmo jeito) -->
+  <!-- 10 px dos lados: a 320 px, o círculo do ícone e o número de dois dígitos têm de caber lado a lado -->
   <Style Selector=".compact UniformGrid.tiles Border.stat">
     <Setter Property="Padding" Value="10,10" />
-  </Style>
-  <Style Selector=".compact UniformGrid.tiles TextBlock.stat-label">
-    <Setter Property="TextWrapping" Value="Wrap" />
-  </Style>
-  <Style Selector=".compact UniformGrid.tiles TextBlock.stat-value">
-    <Setter Property="FontSize" Value="24" />
   </Style>
   <Style Selector=".compact TextBlock.met-tag.met">
     <Setter Property="IsVisible" Value="False" />
@@ -1130,13 +1108,6 @@
   </Style>
   <Style Selector=".compact TextBlock.elapsed.narrow.running">
     <Setter Property="IsVisible" Value="True" />
-  </Style>
-  <!-- Sem largura para a legenda ao lado do valor: ela desce para a linha de baixo -->
-  <Style Selector=".compact TextBlock.stat-caption">
-    <Setter Property="Grid.Row" Value="1" />
-    <Setter Property="Grid.Column" Value="0" />
-    <Setter Property="Grid.ColumnSpan" Value="3" />
-    <Setter Property="Margin" Value="0" />
   </Style>
   <!-- Detalhe da barra nos Relatórios: o valor ("1 h 12 min 40 s de 2 h 30 min") desce para sob o nome e quebra linha.
        Começa na coluna do nome (a *): só numa coluna Auto o texto seria medido sem limite e não quebraria. Nome e valor
