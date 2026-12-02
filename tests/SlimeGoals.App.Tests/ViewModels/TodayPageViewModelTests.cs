@@ -380,6 +380,7 @@ public class TodayPageViewModelTests
         var page = await Loaded();
 
         Assert.Equal((3, "dias", "Água"), (page.StreakValue, page.StreakUnit, page.StreakGoal));
+        page.StreakTip.Should().Be("Sequência: 3 dias, Água");
         await page.CompleteCommand.ExecuteAsync(Card(page, "Água"));
         Assert.Equal(4, page.StreakValue);
     }
@@ -438,6 +439,7 @@ public class TodayPageViewModelTests
         var page = await Loaded();
 
         Assert.Equal((0, "dias", (string?)null), (page.StreakValue, page.StreakUnit, page.StreakGoal));
+        page.StreakTip.Should().Be("Sequência: 0 dias");
     }
 
     [Fact]

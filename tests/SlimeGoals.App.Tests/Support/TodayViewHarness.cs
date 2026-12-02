@@ -1,0 +1,92 @@
+using Avalonia.Controls;
+using Avalonia.Markup.Xaml.Styling;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Microsoft.Extensions.Time.Testing;
+using SlimeGoals.App.Converters;
+using SlimeGoals.App.Hosting;
+using SlimeGoals.App.ViewModels;
+using SlimeGoals.App.Views;
+using SlimeGoals.App.Goals;
+using SlimeGoals.Core.Domain;
+using SlimeGoals.Core.Services;
+using SlimeGoals.Testing;
+
+namespace SlimeGoals.App.Tests.Support;
+
+/// <summary>
+/// O que o <c>arrange</c> do <see cref="TodayViewHarness"/> usa para semear dados antes de a página carregar: os mesmos
+/// serviços sobre os repositórios em memória que a página lê, o relógio falso e a pausa dos lembretes.
+/// </summary>
+public sealed class TodayHarnessContext
+{
+    // Quarta, 04/11/2026 12:00 em São Paulo (UTC-3), como nos testes do view model.
+    private static readonly DateTimeOffset Now = new(2026, 11, 4, 15, 0, 0, TimeSpan.Zero);
+
+    internal TodayHarnessContext()
+    {
+        Time = new FakeTimeProvider(Now);
+        Time.SetLocalTimeZone(TimeZoneInfo.FindSystemTimeZoneById("America/Sao_Paulo"));
+        Tags = new InMemoryTagRepository();
+        Goals = new InMemoryGoalRepository(tags: Tags);
+        Checkins = new InMemoryCheckinRepository();
+        Timers = new InMemoryTimerRepository(Checkins);
+        Pause = new ReminderPause(new InMemorySettingsRepository(), Time, Changes);
+        GoalService = new GoalService(Goals, Checkins, Timers, Time, tags: Tags);
+        CheckinService = new CheckinService(Goals, Checkins, Time);
+    }
+
+    public FakeTimeProvider Time { get; }
+    public InMemoryTagRepository Tags { get; }
+    public InMemoryGoalRepository Goals { get; }
+    public InMemoryCheckinRepository Checkins { get; }
+    public InMemoryTimerRepository Timers { get; }
+    public DataChangeNotifier Changes { get; } = new();
+    public ReminderPause Pause { get; }
+    public GoalService GoalService { get; }
+    public CheckinService CheckinService { get; }
+
+    internal TodayPageViewModel NewPage() => new(
+        new ProgressService(Goals, Checkins, Timers, Time), CheckinService,
+        new TimerService(Goals, Timers, CheckinService, Time), GoalService, Time,
+        new ReminderService(Goals, Checkins, Timers, new InMemoryReminderLogRepository(), new FakeNotificationService(),
+            new ReminderFormatter(), Time, Pause),
+        Changes, Pause, new ReportService(Goals, Checkins, new InMemoryReminderLogRepository(), Time),
+        PlatformCapabilities.Android, tags: new TagService(Tags, Goals, Time));
+}
+
+/// <summary>
+/// Abre o <see cref="TodayView"/> numa janela headless com os recursos e estilos do app, para os testes de tela
+/// conferirem o Hoje em larguras de celular. Rode dentro de <c>HeadlessFluent.Session.Dispatch</c>.
+/// </summary>
+public static class TodayViewHarness
+{
+    private const double Height = 900;
+
+    public static async Task<(Window Window, TodayView View, TodayPageViewModel Page)> Show(
+        double width, Func<TodayHarnessContext, Task>? arrange = null)
+    {
+        var context = new TodayHarnessContext();
+        if (arrange is not null)
+            await arrange(context);
+        var page = context.NewPage();
+        await page.LoadCommand.ExecuteAsync(null);
+
+        var view = new TodayView { DataContext = page };
+        var window = new Window { Width = width, Height = Height, Content = view, RequestedThemeVariant = ThemeVariant.Dark };
+        // Os mesmos recursos e estilos do App.axaml (o tema Fluent vem do app headless).
+        window.Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://SlimeGoals.App/")) { Source = new Uri("avares://SlimeGoals.App/Styles/Theme.axaml") });
+        window.Resources["IconGeometry"] = new IconKeyToGeometryConverter();
+        window.Resources["GoalColorBrush"] = new GoalColorToBrushConverter();
+        window.Styles.Add(new StyleInclude(new Uri("avares://SlimeGoals.App/")) { Source = new Uri("avares://Avalonia.Controls.ColorPicker/Themes/Fluent/Fluent.xaml") });
+        window.Styles.Add(new StyleInclude(new Uri("avares://SlimeGoals.App/")) { Source = new Uri("avares://SlimeGoals.App/Styles/Controls.axaml") });
+        window.Show();
+        // O layout do Hoje (celular, topo ou lado) sai de um SizeChanged: espera assentar.
+        for (var i = 0; i < 5; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+        return (window, view, page);
+    }
+}

@@ -132,9 +132,20 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// <summary>A bolinha do sino: ainda há lembrete hoje.</summary>
     [ObservableProperty] public partial bool HasReminderToday { get; set; }
     /// <summary>Tile "Sequência": maior sequência atual entre as metas ativas, com o título da meta.</summary>
-    [ObservableProperty] public partial int StreakValue { get; set; }
-    [ObservableProperty] public partial string StreakUnit { get; set; } = "dias";
-    [ObservableProperty] public partial string? StreakGoal { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StreakTip))]
+    public partial int StreakValue { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StreakTip))]
+    public partial string StreakUnit { get; set; } = "dias";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StreakTip))]
+    public partial string? StreakGoal { get; set; }
+
+    /// <summary>Dica do tile "Sequência" (o celular mostra só o número): "Sequência: 3 dias, Água".</summary>
+    public string StreakTip => $"Sequência: {StreakValue} {StreakUnit}" + (StreakGoal is null ? "" : $", {StreakGoal}");
 
     /// <summary>"Esta semana" do painel lateral do desktop: metas com progresso por dia, como nos Relatórios.</summary>
     public ObservableCollection<TodayWeekBarViewModel> WeekBars { get; } = [];

@@ -2,9 +2,9 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
-using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using SlimeGoals.App.Tests.Support;
 using SlimeGoals.App.Views;
 
 namespace SlimeGoals.App.Tests.Views;
@@ -15,7 +15,7 @@ namespace SlimeGoals.App.Tests.Views;
 /// </summary>
 public sealed class NumericFieldWheelTests
 {
-    private static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(FluentApp));
+    private static HeadlessUnitTestSession Session => HeadlessFluent.Session;
 
     [Fact]
     public Task Wheel_over_a_focused_field_scrolls_the_page_and_keeps_the_value() => Session.Dispatch(() =>
@@ -57,10 +57,5 @@ public sealed class NumericFieldWheelTests
         field.GetVisualDescendants().OfType<TextBox>().First().Focus();
         Dispatcher.UIThread.RunJobs();
         return (window, field, scroll);
-    }
-
-    private sealed class FluentApp : Application
-    {
-        public override void Initialize() => Styles.Add(new FluentTheme());
     }
 }
