@@ -553,15 +553,16 @@ void RenderTodayTags(int width, int height)
         CapturePopup(more.Flyout, $"today-more-tags-{width}.png");
         more.Flyout.Hide();
         Pump();
-        // Os lembretes pausados pelo sino do cabeçalho (decisão 21): o sino cortado; depois, retoma
-        today.TogglePauseCommand.ExecuteAsync(null).GetAwaiter().GetResult();
-        today.LoadCommand.ExecuteAsync(null).GetAwaiter().GetResult();
-        Pump();
-        Capture($"today-bell-paused-{width}.png");
-        today.TogglePauseCommand.ExecuteAsync(null).GetAwaiter().GetResult();
-        today.LoadCommand.ExecuteAsync(null).GetAwaiter().GetResult();
-        Pump();
     }
+    // Os lembretes pausados pelo sino do cabeçalho (decisões 21 e 25): o sino cortado e "Retomar" no cartão; depois,
+    // retoma
+    today.TogglePauseCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+    today.LoadCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+    Pump();
+    Capture($"today-bell-paused-{width}.png");
+    today.TogglePauseCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+    today.LoadCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+    Pump();
     // O estado vazio que se alcança: nenhuma meta de hoje tem tag, então não há linha de filtros.
     // "Nenhuma meta de hoje com essas tags." não tem captura: hoje nenhuma combinação de chips esvazia a lista.
     var goalService = sample.Goals;

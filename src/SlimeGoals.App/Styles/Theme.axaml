@@ -49,6 +49,9 @@
   <!-- Fundo do selo "Concluída" e do círculo do bloco das concluídas (decisão 18) -->
   <SolidColorBrush x:Key="SuccessSoft" Color="#1C3A2F" />
   <SolidColorBrush x:Key="Warning" Color="{StaticResource WarningColor}" />
+  <!-- Chama do bloco da sequência no Hoje: tokens próprios, fora da paleta de metas -->
+  <SolidColorBrush x:Key="StreakFlameBg" Color="#382E1A" />
+  <SolidColorBrush x:Key="StreakFlameFg" Color="#E8B86D" />
 
   <!-- Interruptor ligado na cor do app (o Fluent usaria o azul do sistema) -->
   <SolidColorBrush x:Key="ToggleSwitchFillOn" Color="{StaticResource PrimaryColor}" />
@@ -94,6 +97,8 @@
   <StreamGeometry x:Key="IconTrash">M 3 6 H 21 M 19 6 V 20 A 2 2 0 0 1 17 22 H 7 A 2 2 0 0 1 5 20 V 6 M 8 6 V 4 A 2 2 0 0 1 10 4 H 14 A 2 2 0 0 1 16 4 V 6 M 10 11 V 17 M 14 11 V 17</StreamGeometry>
   <StreamGeometry x:Key="IconChevronDown">M 6 9 L 12 15 L 18 9</StreamGeometry>
   <StreamGeometry x:Key="IconSwap">M 8 3 L 4 7 L 8 11 M 4 7 L 20 7 M 16 21 L 20 17 L 16 13 M 20 17 L 4 17</StreamGeometry>
+  <!-- Lucide flame: a sequência nos blocos do Hoje -->
+  <StreamGeometry x:Key="IconFlame">M 8.5 14.5 A 2.5 2.5 0 0 0 11 12 C 11 10.62 10.5 10 10 9 C 8.928 6.857 9.776 4.946 12 3 C 12.5 5.5 14 7.9 16 9.5 C 18 11.1 19 13 19 15 A 7 7 0 1 1 5 15 C 5 13.847 5.433 12.706 6 12 A 2.5 2.5 0 0 0 8.5 14.5 Z</StreamGeometry>
   <StreamGeometry x:Key="IconPlay">M 6 3 L 20 12 L 6 21 Z</StreamGeometry>
   <StreamGeometry x:Key="IconStop">M 5 3 L 19 3 A 2 2 0 0 1 21 5 L 21 19 A 2 2 0 0 1 19 21 L 5 21 A 2 2 0 0 1 3 19 L 3 5 A 2 2 0 0 1 5 3 Z</StreamGeometry>
   <!-- Lucide pause e skip-forward: controles do Pomodoro -->

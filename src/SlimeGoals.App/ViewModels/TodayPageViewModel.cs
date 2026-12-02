@@ -47,14 +47,17 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// <summary>Filtro por tags: muda só quais cartões aparecem; hero, contadores e slime contam <see cref="Goals"/> inteiro.</summary>
     public TodayTagFilterViewModel Filter { get; } = new();
 
-    /// <summary>Lembretes pausados: a tela mostra a faixa "Lembretes pausados" e esconde os próximos.</summary>
+    /// <summary>
+    /// Lembretes pausados: o sino do cabeçalho aparece cortado, o cartão da próxima notificação diz "Lembretes pausados"
+    /// e os próximos somem (decisões 21 e 25).
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PauseButtonText), nameof(CanPause), nameof(ShowNotificationCard))]
     public partial bool IsPaused { get; set; }
 
     public string PauseButtonText => IsPaused ? "Retomar lembretes" : "Pausar lembretes";
 
-    /// <summary>Botão "Pausar lembretes" do cabeçalho: só sem pausa e com a pausa disponível.</summary>
+    /// <summary>A pausa pode começar agora: há lembretes e a pausa, e ela não está em curso.</summary>
     public bool CanPause => _reminders && pause is not null && !IsPaused;
 
     /// <summary>A hora do próximo lembrete nos cartões e a pausa só existem onde a plataforma tem lembretes.</summary>
@@ -124,17 +127,28 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     public bool HasNextNotificationIn => NextNotificationIn is not null;
 
     /// <summary>
-    /// O cartão ao lado do sino (desktop): com a próxima notificação ou, com a pausa, "Lembretes pausados" e "Retomar"
-    /// (decisão 21).
+    /// O cartão da próxima notificação, ao lado do sino no desktop e abaixo do título no celular: com a próxima
+    /// notificação ou, com a pausa, "Lembretes pausados" e "Retomar" (decisões 21 e 25).
     /// </summary>
     public bool ShowNotificationCard => HasNextNotification || IsPaused;
 
     /// <summary>A bolinha do sino: ainda há lembrete hoje.</summary>
     [ObservableProperty] public partial bool HasReminderToday { get; set; }
     /// <summary>Tile "Sequência": maior sequência atual entre as metas ativas, com o título da meta.</summary>
-    [ObservableProperty] public partial int StreakValue { get; set; }
-    [ObservableProperty] public partial string StreakUnit { get; set; } = "dias";
-    [ObservableProperty] public partial string? StreakGoal { get; set; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StreakTip))]
+    public partial int StreakValue { get; set; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StreakTip))]
+    public partial string StreakUnit { get; set; } = "dias";
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(StreakTip))]
+    public partial string? StreakGoal { get; set; }
+
+    /// <summary>Dica do tile "Sequência" (o celular mostra só o número): "Sequência: 3 dias, Água".</summary>
+    public string StreakTip => $"Sequência: {StreakValue} {StreakUnit}" + (StreakGoal is null ? "" : $", {StreakGoal}");
 
     /// <summary>"Esta semana" do painel lateral do desktop: metas com progresso por dia, como nos Relatórios.</summary>
     public ObservableCollection<TodayWeekBarViewModel> WeekBars { get; } = [];
