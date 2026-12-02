@@ -1,7 +1,11 @@
 using Avalonia;
 using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Data;
+using Avalonia.Diagnostics;
 using Avalonia.Headless;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SlimeGoals.App.Tests.Support;
@@ -139,24 +143,50 @@ public sealed class TodayDepartureViewTests
     public Task Card_rebuilt_mid_collapse_continues_where_it_stopped(double width) => HeadlessFluent.Session.Dispatch(async () =>
     {
         // Uma recarga (outra meta marcada, sincronização) 100 ms depois de o fechamento começar recria o cartão: ele
-        // continua de onde parou, sem fechar de uma vez e sem os cartões de baixo saltarem.
+        // continua de onde parou, sem fechar de uma vez e sem os cartões de baixo saltarem. O resto da animação anda no
+        // relógio de verdade do headless, que não dá para segurar; por isso o teste não lê o meio do caminho. Ele grava
+        // os valores que o cartão novo assume (o primeiro quadro sai antes de qualquer tique do relógio) e depois espera
+        // o tempo inteiro do fechamento, que só pode ter passado: o fim também não depende de quanto a máquina demora.
         TodayHarnessContext context = null!;
         var (window, view, page) = await TodayViewHarness.Show(width, c => ThreeOpenWithMesaFirst(context = c));
-        var full = Decorator(view, "Mesa").Bounds.Height;
         await page.CompleteCommand.ExecuteAsync(page.Goals.Single(g => g.Title == "Mesa"));
         context.Time.Advance(UntilCollapse + TimeSpan.FromMilliseconds(100));
+        Settle(window);
+        var leaving = Decorator(view, "Mesa");
+        // A altura inteira do cartão já concluído (com a margem): no celular ele fica mais baixo que o aberto.
+        var full = leaving.Child!.DesiredSize.Height;
+        var shown = new Dictionary<CollapseDecorator, List<double>>();
+        var heights = new Dictionary<CollapseDecorator, List<double>>();
+        using var opennessTrail = CollapseDecorator.OpennessProperty.Changed.AddClassHandler<CollapseDecorator>(
+            (d, _) => Record(shown, d, d.Openness));
+        using var heightTrail = Visual.BoundsProperty.Changed.AddClassHandler<CollapseDecorator>(
+            (d, _) => Record(heights, d, d.Bounds.Height));
 
         context.Changes.NotifyChanged();
         await page.LoadCommand.ExecutionTask!;
         Settle(window);
 
         var rebuilt = Decorator(view, "Mesa");
+        rebuilt.Should().NotBeSameAs(leaving, "a recarga recria o cartão");
         rebuilt.Classes.Should().Contain("collapsing");
-        // O resto da animação anda no relógio de verdade do headless: o cartão está no caminho, não fechado.
-        rebuilt.Openness.Should().BeInRange(0.3, 0.95);
-        rebuilt.Bounds.Height.Should().BeInRange(0.3 * full, 0.95 * full);
+        var resumed = 1 - new CubicEaseInOut().Ease(100.0 / TodayListMotion.Collapse.TotalMilliseconds);
+        var opened = shown.GetValueOrDefault(rebuilt, []);
+        opened.Should().NotBeEmpty("o cartão novo aparece aberto em parte");
+        opened[0].Should().BeApproximately(resumed, 0.001, "o cartão novo nasce onde o fechamento estava, não fechado");
+        opened.Should().BeInDescendingOrder("depois só fecha");
+        // O arredondamento do layout leva a altura para o pixel inteiro de cima.
+        heights.GetValueOrDefault(rebuilt, []).First(h => h > 0).Should()
+            .BeApproximately(full * resumed, 1, "a altura do primeiro quadro também, e os de baixo não saltam");
         rebuilt.Transitions!.Cast<TransitionBase>().Select(t => t.Duration).Should()
             .AllBeEquivalentTo(TodayListMotion.Collapse - TimeSpan.FromMilliseconds(100), "fecha no tempo que falta");
+
+        // O relógio da transição conta do primeiro tique que ela recebe; depois do fechamento inteiro, terminou.
+        Tick();
+        Thread.Sleep(TodayListMotion.Collapse);
+        Tick();
+        Settle(window);
+        rebuilt.Openness.Should().Be(0, "a animação retomada corre na vista e fecha o cartão");
+        rebuilt.Bounds.Height.Should().Be(0);
         return true;
     }, TestContext.Current.CancellationToken);
 
@@ -244,7 +274,10 @@ public sealed class TodayDepartureViewTests
     public Task Second_pulse_replays_the_tile_animation() => HeadlessFluent.Session.Dispatch(async () =>
     {
         // Duas metas chegam a "Concluídas" com 100 ms de diferença: o ✓ pulsa de novo, do começo. A animação de estilo
-        // anda no relógio de verdade do headless (o render timer); as esperas são curtas perto dos 400 ms do pulso.
+        // anda no relógio de verdade do headless, que não dá para segurar (o render timer também tica sozinho a 60 Hz
+        // dentro do Settle), e o teste não lê o meio do pulso. Um pulso começou se, depois do gatilho, uma animação
+        // escreveu a escala (um tique no meio do caminho) ou se ela tem o valor da animação logo depois de um tique: o
+        // primeiro tique de uma animação nova é o instante zero dela. E esperar o pulso inteiro só pode passar do tempo.
         TodayHarnessContext context = null!;
         var (window, view, page) = await TodayViewHarness.Show(360, async c =>
         {
@@ -252,32 +285,70 @@ public sealed class TodayDepartureViewTests
             await c.GoalService.CreateAsync(Completion("Mesa"), TestContext.Current.CancellationToken);
             await c.GoalService.CreateAsync(Completion("Cama"), TestContext.Current.CancellationToken);
         });
+        var completed = Toggles(view)[1];
+        var writes = 0;
+        using var scaleTrail = ScaleTransform.ScaleXProperty.Changed.AddClassHandler<ScaleTransform>((scale, e) =>
+        {
+            if (e.Priority == BindingPriority.Animation && completed.RenderTransform is TransformGroup group
+                && group.Children.Contains(scale))
+                writes++;
+        });
+        bool Started(int writesBefore)
+        {
+            Tick();
+            return writes > writesBefore || Pulsing(completed);
+        }
+
         await page.CompleteCommand.ExecuteAsync(page.Goals.Single(g => g.Title == "Mesa"));
         context.Time.Advance(TimeSpan.FromMilliseconds(100));
         await page.CompleteCommand.ExecuteAsync(page.Goals.Single(g => g.Title == "Cama"));
+        var first = writes;
         context.Time.Advance(TodayListMotion.Departure - TimeSpan.FromMilliseconds(100));
         Settle(window);
-        var completed = Toggles(view)[1];
         completed.Classes.Should().Contain("pulsing");
+        Started(first).Should().BeTrue("o primeiro pulso anima o quadro");
+        EndPulse();
+        Pulsing(completed).Should().BeFalse("no relógio de verdade o primeiro pulso já terminou");
+        completed.Classes.Should().Contain("pulsing", "no relógio do view model ele ainda não acabou");
 
-        Tick();
-        Thread.Sleep(120);
-        Tick();
-        Scale(completed).Should().BeGreaterThan(1, "o primeiro pulso cresce o quadro");
-
+        var second = writes;
         context.Time.Advance(TimeSpan.FromMilliseconds(100));
         Settle(window);
-        Tick();
-        Scale(completed).Should().BeApproximately(1, 0.005, "o segundo pulso recomeça do começo");
-        Thread.Sleep(120);
-        Tick();
-        Scale(completed).Should().BeGreaterThan(1);
+        Started(second).Should().BeTrue("o segundo pulso recomeça a animação");
         return true;
     }, TestContext.Current.CancellationToken);
 
     private static void Tick() => AvaloniaHeadlessPlatform.ForceRenderTimerTick();
 
-    private static double Scale(Visual visual) => visual.RenderTransform?.Value.M11 ?? 1;
+    /// <summary>
+    /// Leva até o fim um pulso que já recebeu o primeiro tique: o relógio da animação conta a partir dele, e a animação
+    /// que chega ao fim tira o valor dela num trabalho do dispatcher.
+    /// </summary>
+    private static void EndPulse()
+    {
+        Thread.Sleep(TodayListMotion.Pulse);
+        Tick();
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void Record(Dictionary<CollapseDecorator, List<double>> trail, CollapseDecorator decorator, double value)
+    {
+        // Antes de entrar na árvore o cartão ainda não aparece; o estilo já fechado dele ali não conta.
+        if (decorator.DataContext is not TodayGoalViewModel { Title: "Mesa" } || !decorator.IsAttachedToVisualTree())
+            return;
+        if (!trail.TryGetValue(decorator, out var values))
+            trail[decorator] = values = [];
+        if (values.Count == 0 || values[^1] != value)
+            values.Add(value);
+    }
+
+    /// <summary>
+    /// Há uma animação de estilo escrevendo a escala do quadro agora: o valor dela tem a prioridade de animação. Quando
+    /// a animação termina, o valor sai e a escala volta à base.
+    /// </summary>
+    private static bool Pulsing(Visual visual) =>
+        visual.RenderTransform is TransformGroup group && group.Children.OfType<ScaleTransform>()
+            .Any(scale => scale.GetDiagnostic(ScaleTransform.ScaleXProperty).Priority == BindingPriority.Animation);
 
     private static async Task ThreeOpen(TodayHarnessContext c)
     {
