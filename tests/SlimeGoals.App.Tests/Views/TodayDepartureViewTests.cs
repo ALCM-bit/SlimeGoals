@@ -136,6 +136,33 @@ public sealed class TodayDepartureViewTests
     [Theory]
     [InlineData(360)]
     [InlineData(1100)]
+    public Task Card_rebuilt_mid_collapse_continues_where_it_stopped(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        // Uma recarga (outra meta marcada, sincronização) 100 ms depois de o fechamento começar recria o cartão: ele
+        // continua de onde parou, sem fechar de uma vez e sem os cartões de baixo saltarem.
+        TodayHarnessContext context = null!;
+        var (window, view, page) = await TodayViewHarness.Show(width, c => ThreeOpenWithMesaFirst(context = c));
+        var full = Decorator(view, "Mesa").Bounds.Height;
+        await page.CompleteCommand.ExecuteAsync(page.Goals.Single(g => g.Title == "Mesa"));
+        context.Time.Advance(UntilCollapse + TimeSpan.FromMilliseconds(100));
+
+        context.Changes.NotifyChanged();
+        await page.LoadCommand.ExecutionTask!;
+        Settle(window);
+
+        var rebuilt = Decorator(view, "Mesa");
+        rebuilt.Classes.Should().Contain("collapsing");
+        // O resto da animação anda no relógio de verdade do headless: o cartão está no caminho, não fechado.
+        rebuilt.Openness.Should().BeInRange(0.3, 0.95);
+        rebuilt.Bounds.Height.Should().BeInRange(0.3 * full, 0.95 * full);
+        rebuilt.Transitions!.Cast<TransitionBase>().Select(t => t.Duration).Should()
+            .AllBeEquivalentTo(TodayListMotion.Collapse - TimeSpan.FromMilliseconds(100), "fecha no tempo que falta");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(360)]
+    [InlineData(1100)]
     public Task Collapsing_card_fades_lifts_and_shrinks(double width) => HeadlessFluent.Session.Dispatch(async () =>
     {
         TodayHarnessContext context = null!;

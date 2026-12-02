@@ -10,7 +10,7 @@
          altura toda, sem sobrar o vão da margem (spec Concluidas_no_Hoje_v1 §4, "A animação") -->
     <DataTemplate x:Key="TodayGoalCard" x:DataType="vm:TodayGoalViewModel">
       <views:CollapseDecorator Classes.collapsing="{Binding IsCollapsing}" AnimateIn="{Binding IsEntering}"
-                               IsVisible="{Binding IsShown}">
+                               CollapseElapsed="{Binding CollapseElapsed}" IsVisible="{Binding IsShown}">
         <Border Classes="card today" Classes.met="{Binding IsMet}" Margin="0,0,0,10">
           <StackPanel Spacing="12">
             <!-- Duas linhas: a segunda só tem, sob os botões, o próximo lembrete (decisão 15 da interface no Android) -->
@@ -78,7 +78,7 @@
          A coluna dos botões é a mesma em todas as linhas (SharedSizeGroup), para as barras ficarem alinhadas -->
     <DataTemplate x:Key="TodayGoalRow" x:DataType="vm:TodayGoalViewModel">
       <views:CollapseDecorator Classes.collapsing="{Binding IsCollapsing}" AnimateIn="{Binding IsEntering}"
-                               IsVisible="{Binding IsShown}">
+                               CollapseElapsed="{Binding CollapseElapsed}" IsVisible="{Binding IsShown}">
         <Border Classes="today-row" Classes.met="{Binding IsMet}">
           <StackPanel Spacing="12">
             <Grid ColumnSpacing="18">

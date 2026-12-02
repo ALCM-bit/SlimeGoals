@@ -3,6 +3,7 @@ using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using SlimeGoals.App.Tests.Support;
 using SlimeGoals.App.ViewModels;
@@ -154,6 +155,58 @@ public sealed class CollapseDecoratorTests
         (decorator.Openness, decorator.Opacity).Should().Be((0, 0));
         decorator.IsVisible = true;
         (decorator.Openness, decorator.Opacity).Should().Be((0, 0));
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Resumed_collapse_continues_where_it_stopped() => HeadlessFluent.Session.Dispatch(() =>
+    {
+        // Caixa recriada 100 ms depois de o fechamento começar: entra no ponto da curva em que a anterior estava e
+        // fecha no tempo que falta, para chegar a 0 junto com o fim da partida.
+        var elapsed = TimeSpan.FromMilliseconds(100);
+        var decorator = new CollapseDecorator
+        {
+            CollapseElapsed = elapsed,
+            Child = new Border { Height = ChildHeight, Margin = new Thickness(0, 0, 0, Margin) },
+        };
+        decorator.Styles.Add(new Style(x => x.OfType<CollapseDecorator>().Class("collapsing"))
+        {
+            Setters = { new Setter(CollapseDecorator.OpennessProperty, 0d), new Setter(Visual.OpacityProperty, 0d) },
+        });
+        decorator.Classes.Add("collapsing");
+        var window = new Window { Width = 300, Height = 400, Content = new StackPanel { Children = { decorator } } };
+
+        window.Show();
+
+        var eased = 1 - new CubicEaseInOut().Ease(elapsed / TodayListMotion.Collapse);
+        decorator.Openness.Should().BeApproximately(eased, 0.001, "parte do ponto da curva, sem fechar de uma vez");
+        decorator.Opacity.Should().BeApproximately(eased, 0.001);
+        decorator.Transitions!.Cast<TransitionBase>().Should().AllSatisfy(t => t.Duration.Should().Be(TodayListMotion.Collapse - elapsed));
+        decorator.Transitions = null;
+        (decorator.Openness, decorator.Opacity).Should().Be((0, 0));
+        window.Close();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Tail_of_the_curve_ends_where_the_whole_curve_ends() => HeadlessFluent.Session.Dispatch(() =>
+    {
+        // A curva do que falta é o resto da CubicEaseInOut, reescalado: sem degrau no começo e no fim.
+        var decorator = new CollapseDecorator { CollapseElapsed = TimeSpan.FromMilliseconds(100) };
+        decorator.Styles.Add(new Style(x => x.OfType<CollapseDecorator>().Class("collapsing"))
+        {
+            Setters = { new Setter(CollapseDecorator.OpennessProperty, 0d) },
+        });
+        decorator.Classes.Add("collapsing");
+        var window = new Window { Content = decorator };
+        window.Show();
+
+        var easing = decorator.Transitions!.Cast<TransitionBase>().First().Easing;
+        (easing.Ease(0), easing.Ease(1)).Should().Be((0, 1));
+        var whole = new CubicEaseInOut();
+        var start = whole.Ease(100 / 350d);
+        easing.Ease(0.5).Should().BeApproximately((whole.Ease((100 + 125) / 350d) - start) / (1 - start), 1e-9);
+        window.Close();
         return true;
     }, TestContext.Current.CancellationToken);
 

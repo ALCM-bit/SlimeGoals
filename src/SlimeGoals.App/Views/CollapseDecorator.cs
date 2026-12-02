@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Media.Transformation;
 using Avalonia.VisualTree;
 using SlimeGoals.App.ViewModels;
 
@@ -27,6 +28,9 @@ public sealed class CollapseDecorator : Decorator
     public static readonly StyledProperty<bool> AnimateInProperty =
         AvaloniaProperty.Register<CollapseDecorator, bool>(nameof(AnimateIn));
 
+    public static readonly StyledProperty<TimeSpan> CollapseElapsedProperty =
+        AvaloniaProperty.Register<CollapseDecorator, TimeSpan>(nameof(CollapseElapsed));
+
     private readonly Transitions _transitions =
     [
         new DoubleTransition { Property = OpennessProperty, Duration = TodayListMotion.Collapse, Easing = new CubicEaseInOut() },
@@ -38,6 +42,7 @@ public sealed class CollapseDecorator : Decorator
     ];
 
     private bool _entered;
+    private bool _resumed;
 
     static CollapseDecorator()
     {
@@ -64,6 +69,17 @@ public sealed class CollapseDecorator : Decorator
         set => SetValue(AnimateInProperty, value);
     }
 
+    /// <summary>
+    /// Quanto do fechamento já tinha passado quando a caixa nasceu fechando (o cartão recriado por uma recarga no meio
+    /// dele). Ela entra no ponto da curva em que a anterior estava e fecha no tempo que falta, para chegar ao fim junto com
+    /// a partida, sem os cartões de baixo saltarem. Vale só até a caixa carregar.
+    /// </summary>
+    public TimeSpan CollapseElapsed
+    {
+        get => GetValue(CollapseElapsedProperty);
+        set => SetValue(CollapseElapsedProperty, value);
+    }
+
     protected override Size MeasureOverride(Size availableSize)
     {
         var size = base.MeasureOverride(availableSize);
@@ -87,6 +103,7 @@ public sealed class CollapseDecorator : Decorator
         // Antes do primeiro quadro: no Loaded o cartão já teria sido desenhado aberto.
         if (AnimateIn)
             Enter();
+        Resume();
     }
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
@@ -99,6 +116,53 @@ public sealed class CollapseDecorator : Decorator
         // O binding que chega depois de a caixa entrar na árvore, ainda antes de ela carregar.
         else if (change.Property == AnimateInProperty && AnimateIn && this.IsAttachedToVisualTree() && !IsLoaded)
             Enter();
+        else if (change.Property == CollapseElapsedProperty && this.IsAttachedToVisualTree() && !IsLoaded)
+            Resume();
+    }
+
+    /// <summary>
+    /// Continua um fechamento começado por outra caixa: sem transição, vai ao ponto da curva de quanto já passou; depois,
+    /// as transições do resto da curva levam aos valores dos estilos no tempo que falta. Uma vez só por caixa.
+    /// </summary>
+    private void Resume()
+    {
+        var elapsed = CollapseElapsed;
+        if (_resumed || elapsed <= TimeSpan.Zero || elapsed >= TodayListMotion.Collapse)
+            return;
+        _resumed = true;
+        var easing = new CubicEaseInOut();
+        var done = easing.Ease(elapsed / TodayListMotion.Collapse);
+        // Sem transições, os valores são os alvos dos estilos, mesmo que um fechamento inteiro já tivesse começado.
+        Transitions = null;
+        var openness = GetValue(OpennessProperty);
+        var opacity = GetValue(OpacityProperty);
+        var transform = TransformOperations.Interpolate(TransformOperations.Identity,
+            RenderTransform as TransformOperations ?? TransformOperations.Identity, done);
+        // De aberta (1, 1, sem transformação) até o alvo, na fração já fechada.
+        SetValue(OpennessProperty, 1 + (openness - 1) * done);
+        SetValue(OpacityProperty, 1 + (opacity - 1) * done);
+        SetValue(RenderTransformProperty, transform);
+        Transitions = Remaining(TodayListMotion.Collapse - elapsed, new TailEasing(easing, done, elapsed / TodayListMotion.Collapse));
+        ClearValue(OpennessProperty);
+        ClearValue(OpacityProperty);
+        ClearValue(RenderTransformProperty);
+    }
+
+    private static Transitions Remaining(TimeSpan duration, Easing easing) =>
+    [
+        new DoubleTransition { Property = OpennessProperty, Duration = duration, Easing = easing },
+        new DoubleTransition { Property = OpacityProperty, Duration = duration, Easing = easing },
+        new TransformOperationsTransition { Property = RenderTransformProperty, Duration = duration, Easing = easing },
+    ];
+
+    /// <summary>
+    /// O resto de uma curva a partir de <paramref name="start"/> (fração do tempo), reescalado para 0..1: a caixa
+    /// recriada segue a mesma curva da anterior, sem degrau.
+    /// </summary>
+    private sealed class TailEasing(Easing whole, double done, double start) : Easing
+    {
+        public override double Ease(double progress) =>
+            done >= 1 ? 1 : (whole.Ease(start + progress * (1 - start)) - done) / (1 - done);
     }
 
     /// <summary>

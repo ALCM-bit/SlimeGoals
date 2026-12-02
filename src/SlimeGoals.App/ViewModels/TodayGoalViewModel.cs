@@ -108,6 +108,12 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     /// <summary>Última fase da partida: a View esmaece o cartão e fecha a altura dele.</summary>
     [ObservableProperty] public partial bool IsCollapsing { get; set; }
 
+    /// <summary>
+    /// Quanto do fechamento já tinha passado quando o cartão recebeu a fase (zero no começo do fechamento). Um cartão
+    /// recriado por uma recarga no meio do fechamento continua dele, em vez de fechar de uma vez.
+    /// </summary>
+    [ObservableProperty] public partial TimeSpan CollapseElapsed { get; set; }
+
     /// <summary>O cartão chegou à vista aberta vindo da outra e entra crescendo.</summary>
     [ObservableProperty] public partial bool IsEntering { get; set; }
 

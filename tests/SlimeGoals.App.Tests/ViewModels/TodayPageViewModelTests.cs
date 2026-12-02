@@ -2027,6 +2027,28 @@ public class TodayPageViewModelTests
     }
 
     [Fact]
+    public async Task Card_rebuilt_mid_collapse_carries_how_far_the_collapse_went()
+    {
+        // Uma recarga no meio do fechamento recria o cartão: a View precisa saber quanto do fechamento já passou para
+        // continuar de onde parou, e não fechar de uma vez (os cartões de baixo saltariam).
+        await Create("Mesa", Measure.Completion, 1);
+        await Create("Água");
+        var page = await Loaded();
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        Card(page, "Mesa").CollapseElapsed.Should().Be(TimeSpan.Zero);
+
+        _time.Advance(UntilCollapse);
+        Card(page, "Mesa").CollapseElapsed.Should().Be(TimeSpan.Zero, "o fechamento acabou de começar");
+
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        _changes.NotifyChanged();
+        await page.LoadCommand.ExecutionTask!;
+        var rebuilt = Card(page, "Mesa");
+        (rebuilt.IsCollapsing, rebuilt.CollapseElapsed).Should().Be((true, TimeSpan.FromMilliseconds(100)));
+        Card(page, "Água").CollapseElapsed.Should().Be(TimeSpan.Zero);
+    }
+
+    [Fact]
     public async Task Quick_undo_cancels_the_departure()
     {
         await Create("Mesa", Measure.Completion, 1);

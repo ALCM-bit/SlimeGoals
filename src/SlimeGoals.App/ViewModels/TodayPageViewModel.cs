@@ -984,14 +984,18 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     {
         if (_departures.TryGetValue(card.Goal.Id, out var departure))
         {
+            var collapsed = time.GetUtcNow() - departure.Start - (TodayListMotion.BarFill + TodayListMotion.Hold);
             card.ShowsInCompleted = departure.FromCompleted;
             card.IsLeaving = true;
-            card.IsCollapsing = time.GetUtcNow() - departure.Start >= TodayListMotion.BarFill + TodayListMotion.Hold;
+            card.IsCollapsing = collapsed >= TimeSpan.Zero;
+            // Depois da fase: a View lê o quanto já fechou quando o cartão (talvez recriado) entra em "fechando".
+            card.CollapseElapsed = card.IsCollapsing ? collapsed : TimeSpan.Zero;
         }
         else
         {
             card.ShowsInCompleted = card.InCompleted;
             card.IsLeaving = card.IsCollapsing = false;
+            card.CollapseElapsed = TimeSpan.Zero;
         }
     }
 
