@@ -146,7 +146,8 @@
   </UserControl.Resources>
 
   <UserControl.Styles>
-    <!-- Teclado aberto (celular): some o destaque e os blocos, senão a lista fica sem altura e o campo em edição some -->
+    <!-- Teclado aberto (celular): some o destaque e os blocos, senão a lista fica sem altura e o campo em edição some.
+         O cartão da próxima notificação some junto (estilo junto dos dele, depois do .shown, para vencê-lo) -->
     <Style Selector="DockPanel.keyboard Border.hero, DockPanel.keyboard UniformGrid.tiles">
       <Setter Property="IsVisible" Value="False" />
     </Style>
@@ -267,6 +268,19 @@
     <Style Selector="DockPanel.top Grid.today-header, DockPanel.side Grid.today-header">
       <Setter Property="Margin" Value="0,0,0,24" />
     </Style>
+    <!-- Celular (decisão 25): o sino à direita do título e o cartão da próxima notificação numa linha própria, na
+         largura da página, 16 abaixo do título (o mesmo espaço do cabeçalho ao destaque e do destaque aos blocos). O
+         code-behind põe o cartão nessa linha; no desktop ele fica no grupo do sino, centrado com ele (decisão 18) -->
+    <Style Selector="DockPanel.phone Border.next-notification">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.ColumnSpan" Value="2" />
+      <Setter Property="Margin" Value="0,16,0,0" />
+    </Style>
+    <!-- O sino tem 44 px de alvo de toque, mais alto que o título: a margem negativa (simétrica, o sino continua centrado
+         nele) o deixa caber na linha do título, sem empurrar o cartão e o destaque para baixo -->
+    <Style Selector="DockPanel.phone Panel.today-bell-slot">
+      <Setter Property="Margin" Value="0,-8" />
+    </Style>
     <Style Selector="DockPanel.top TextBlock.page-title, DockPanel.side TextBlock.page-title">
       <Setter Property="FontSize" Value="32" />
     </Style>
@@ -303,17 +317,37 @@
       <Setter Property="VerticalAlignment" Value="Top" />
       <Setter Property="Margin" Value="0,-2,-2,0" />
     </Style>
+    <!-- Separador e cartão aparecem pela classe shown (ShowNotificationCard), e não por um IsVisible local, que venceria
+         os estilos: o separador só existe ao lado do cartão, no desktop, e o teclado aberto esconde o cartão -->
     <Style Selector="Border.today-header-sep">
+      <Setter Property="IsVisible" Value="False" />
       <Setter Property="Width" Value="1" />
       <Setter Property="Height" Value="44" />
       <Setter Property="Background" Value="{DynamicResource Border}" />
     </Style>
+    <Style Selector="DockPanel.top Border.today-header-sep.shown, DockPanel.side Border.today-header-sep.shown">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
     <Style Selector="Border.next-notification">
+      <Setter Property="IsVisible" Value="False" />
       <Setter Property="Background" Value="{DynamicResource Tile}" />
       <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
       <Setter Property="BorderThickness" Value="1" />
       <Setter Property="CornerRadius" Value="18" />
       <Setter Property="Padding" Value="20,8,14,8" />
+    </Style>
+    <Style Selector="Border.next-notification.shown">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="DockPanel.keyboard Border.next-notification">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- No desktop o título da meta para em 200 px; no celular ele usa o que sobra no cartão e termina em reticências -->
+    <Style Selector="TextBlock.next-notification-title">
+      <Setter Property="MaxWidth" Value="200" />
+    </Style>
+    <Style Selector="DockPanel.phone TextBlock.next-notification-title">
+      <Setter Property="MaxWidth" Value="Infinity" />
     </Style>
     <Style Selector="Path.next-notification-icon">
       <Setter Property="Stroke" Value="{DynamicResource Muted}" />
@@ -565,16 +599,18 @@
   </UserControl.Styles>
 
   <DockPanel x:Name="PageRoot" Classes="page">
-    <!-- Cabeçalho: no desktop, a data embaixo do título e, à direita, o sino (pausa) e a próxima notificação (decisão 18).
-         Numa página estreita, a data quebra linha em vez de passar sob o sino -->
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Classes="today-header">
+    <!-- Cabeçalho: no desktop, a data embaixo do título e, à direita, o sino (pausa) e a próxima notificação (decisão 18);
+         no celular, o sino à direita do título e o cartão na segunda linha, na largura da página (decisão 25; o
+         code-behind muda o cartão de lugar). Numa página estreita, a data quebra linha em vez de passar sob o sino -->
+    <Grid x:Name="HeaderGrid" DockPanel.Dock="Top" ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="16"
+          Classes="today-header">
       <StackPanel VerticalAlignment="Center" Spacing="2">
         <TextBlock Classes="page-title" Text="{Binding Title}" />
         <TextBlock Classes="today-date wide-only" Text="{Binding DateText}" TextWrapping="Wrap" />
       </StackPanel>
-      <StackPanel Grid.Column="1" Classes="wide-only" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
-        <Panel IsVisible="{Binding ShowReminders}">
-          <!-- Um toque pausa ou retoma os lembretes (decisão 21): com a pausa, o sino aparece cortado -->
+      <StackPanel x:Name="HeaderTools" Grid.Column="1" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
+        <Panel Classes="today-bell-slot" IsVisible="{Binding ShowReminders}">
+          <!-- Um toque pausa ou retoma os lembretes (decisões 21 e 25): com a pausa, o sino aparece cortado -->
           <Button Classes="today-bell" Classes.paused="{Binding IsPaused}" Command="{Binding TogglePauseCommand}"
                   AutomationProperties.Name="{Binding PauseButtonText}" ToolTip.Tip="{Binding PauseButtonText}">
             <Panel>
@@ -588,9 +624,9 @@
             </Panel>
           </Button>
         </Panel>
-        <Border Classes="today-header-sep" IsVisible="{Binding ShowNotificationCard}" />
-        <!-- Com a pausa, o mesmo cartão diz "Lembretes pausados" e troca o "em X min" por "Retomar" (decisão 21) -->
-        <Border Classes="next-notification" IsVisible="{Binding ShowNotificationCard}">
+        <Border Classes="today-header-sep" Classes.shown="{Binding ShowNotificationCard}" />
+        <!-- Com a pausa, o mesmo cartão diz "Lembretes pausados" e troca o "em X min" por "Retomar" (decisões 21 e 25) -->
+        <Border x:Name="NotificationCard" Classes="next-notification" Classes.shown="{Binding ShowNotificationCard}">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
             <Viewbox Width="20" Height="20" VerticalAlignment="Center">
               <Canvas Width="24" Height="24">
@@ -599,14 +635,17 @@
               </Canvas>
             </Viewbox>
             <!-- Rótulo, meta e quando ("Hoje às 11:34", "Amanhã às 08:00"); o "em X min" só para um lembrete de hoje
-                 (decisão 19) -->
+                 (decisão 19). No celular estreito nada é cortado: o texto termina em reticências e "Lembretes pausados"
+                 quebra linha; no desktop o cartão tem a largura do texto e nada disso acontece -->
             <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-              <TextBlock Text="Próxima notificação" FontSize="12" Foreground="{DynamicResource Muted}" />
-              <TextBlock Text="{Binding NextNotificationTitle}" FontSize="16" FontWeight="SemiBold"
-                         TextTrimming="CharacterEllipsis" MaxWidth="200" IsVisible="{Binding !IsPaused}" />
-              <TextBlock Text="Lembretes pausados" FontSize="16" FontWeight="SemiBold" IsVisible="{Binding IsPaused}" />
+              <TextBlock Text="Próxima notificação" FontSize="12" Foreground="{DynamicResource Muted}"
+                         TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="next-notification-title" Text="{Binding NextNotificationTitle}" FontSize="16"
+                         FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
+              <TextBlock Text="Lembretes pausados" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                         IsVisible="{Binding IsPaused}" />
               <TextBlock Text="{Binding NextNotificationWhen}" FontSize="12" Foreground="{DynamicResource Muted}"
-                         IsVisible="{Binding !IsPaused}" />
+                         TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
             </StackPanel>
             <Border Grid.Column="2" Classes="next-notification-pill" IsVisible="{Binding HasNextNotificationIn}">
               <TextBlock Text="{Binding NextNotificationIn}" />
@@ -779,27 +818,10 @@
             </Grid>
           </Border>
 
-          <!-- Lembretes pausados (mesmo estilo da faixa do cronômetro), só no celular: no desktop o sino cortado do
-               cabeçalho já mostra a pausa e retoma com um toque (decisão 21). Num painel: o IsVisible local da faixa
-               venceria o estilo phone-only -->
-          <Panel Classes="phone-only">
-            <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding IsPaused}">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBlock Text="Lembretes pausados" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <Button Grid.Column="1" Classes="ghost" Content="Retomar" Command="{Binding TogglePauseCommand}" />
-              </Grid>
-            </Border>
-          </Panel>
-
-          <!-- Cabeçalho da lista; "Pausar lembretes" fica aqui para valer mesmo sem próximos lembretes -->
-          <Grid ColumnDefinitions="*,Auto" Classes="today-list-header">
+          <!-- Cabeçalho da lista. A pausa fica no sino do cabeçalho da página, no celular e no desktop (decisão 25) -->
+          <Grid Classes="today-list-header">
             <TextBlock Classes="section-title phone-only" Text="Metas de hoje" VerticalAlignment="Center" />
             <TextBlock Classes="section-title today-list-title wide-only" Text="Suas metas de hoje" VerticalAlignment="Center" />
-            <!-- No desktop a pausa fica no sino do cabeçalho -->
-            <Panel Grid.Column="1" Classes="phone-only">
-              <Button Classes="ghost" Content="Pausar lembretes"
-                      IsVisible="{Binding CanPause}" Command="{Binding TogglePauseCommand}" />
-            </Panel>
           </Grid>
 
           <!-- Filtro por tags: "Limpar" fixo à esquerda, só com seleção; os chips rolam de lado (nunca quebram) -->

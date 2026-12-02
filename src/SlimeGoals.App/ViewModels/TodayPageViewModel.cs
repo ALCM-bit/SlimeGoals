@@ -47,14 +47,17 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// <summary>Filtro por tags: muda só quais cartões aparecem; hero, contadores e slime contam <see cref="Goals"/> inteiro.</summary>
     public TodayTagFilterViewModel Filter { get; } = new();
 
-    /// <summary>Lembretes pausados: a tela mostra a faixa "Lembretes pausados" e esconde os próximos.</summary>
+    /// <summary>
+    /// Lembretes pausados: o sino do cabeçalho aparece cortado, o cartão da próxima notificação diz "Lembretes pausados"
+    /// e os próximos somem (decisões 21 e 25).
+    /// </summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(PauseButtonText), nameof(CanPause), nameof(ShowNotificationCard))]
     public partial bool IsPaused { get; set; }
 
     public string PauseButtonText => IsPaused ? "Retomar lembretes" : "Pausar lembretes";
 
-    /// <summary>Botão "Pausar lembretes" do cabeçalho: só sem pausa e com a pausa disponível.</summary>
+    /// <summary>A pausa pode começar agora: há lembretes e a pausa, e ela não está em curso.</summary>
     public bool CanPause => _reminders && pause is not null && !IsPaused;
 
     /// <summary>A hora do próximo lembrete nos cartões e a pausa só existem onde a plataforma tem lembretes.</summary>
@@ -124,8 +127,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     public bool HasNextNotificationIn => NextNotificationIn is not null;
 
     /// <summary>
-    /// O cartão ao lado do sino (desktop): com a próxima notificação ou, com a pausa, "Lembretes pausados" e "Retomar"
-    /// (decisão 21).
+    /// O cartão da próxima notificação, ao lado do sino no desktop e abaixo do título no celular: com a próxima
+    /// notificação ou, com a pausa, "Lembretes pausados" e "Retomar" (decisões 21 e 25).
     /// </summary>
     public bool ShowNotificationCard => HasNextNotification || IsPaused;
 

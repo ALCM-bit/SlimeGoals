@@ -5,6 +5,7 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SlimeGoals.App.Tests.Support;
+using SlimeGoals.App.ViewModels;
 using SlimeGoals.App.Views;
 using SlimeGoals.Core.Domain;
 
@@ -125,6 +126,245 @@ public sealed class TodayPhoneTests
         more.Flyout.Hide();
         return true;
     }, TestContext.Current.CancellationToken);
+
+    // ===== Cabeçalho do celular (decisão 25): o sino à direita do título e o cartão da próxima notificação abaixo =====
+
+    private const string LongTitle = "Beber água com limão e gengibre antes do almoço todos os dias";
+
+    [Fact]
+    public Task Phone_header_has_the_bell_beside_the_title_and_the_card_below_full_width() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (_, view, page) = await TodayViewHarness.Show(360, WithReminderToday("Beber água"));
+        page.HasReminderToday.Should().BeTrue("o arranjo precisa de um lembrete hoje");
+        var header = Header(view);
+        var title = Title(view);
+        var bell = Bell(view);
+        bell.IsEffectivelyVisible.Should().BeTrue();
+        var titleRect = RectIn(title, view);
+        var bellRect = RectIn(bell, view);
+        bellRect.Left.Should().BeGreaterThan(titleRect.Right, "o sino fica à direita do título");
+        bellRect.Center.Y.Should().BeApproximately(titleRect.Center.Y, 1, "o sino fica na mesma faixa do título");
+
+        var card = Card(view);
+        card.IsEffectivelyVisible.Should().BeTrue();
+        var cardRect = RectIn(card, view);
+        cardRect.Top.Should().BeGreaterThan(titleRect.Bottom, "o cartão fica abaixo do título");
+        cardRect.Top.Should().BeGreaterThanOrEqualTo(bellRect.Bottom, "o cartão não passa sob o sino");
+        var headerRect = RectIn(header, view);
+        cardRect.Width.Should().BeApproximately(headerRect.Width, 1, "o cartão ocupa a largura da página");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Phone_has_no_pause_button_nor_pause_strip() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, page) = await TodayViewHarness.Show(360, WithReminderToday("Beber água"));
+        view.GetVisualDescendants().OfType<Button>()
+            .Where(b => b.IsEffectivelyVisible && b.Content as string == "Pausar lembretes").Should().BeEmpty();
+
+        await Toggle(window, page);
+        page.IsPaused.Should().BeTrue();
+        var card = Card(view);
+        view.GetVisualDescendants().OfType<TextBlock>()
+            .Where(t => t.IsEffectivelyVisible && t.Text == "Lembretes pausados" && !card.IsVisualAncestorOf(t))
+            .Should().BeEmpty("a pausa aparece só no cartão da próxima notificação");
+        card.IsEffectivelyVisible.Should().BeTrue();
+        card.GetVisualDescendants().OfType<TextBlock>().Should().Contain(t => t.IsEffectivelyVisible && t.Text == "Lembretes pausados");
+        card.GetVisualDescendants().OfType<Button>().Should().Contain(b => b.IsEffectivelyVisible && b.Content as string == "Retomar");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Phone_bell_pauses_and_resumes_with_one_tap() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, page) = await TodayViewHarness.Show(360, WithReminderToday("Beber água"));
+        var bell = Bell(view);
+        bell.IsEffectivelyVisible.Should().BeTrue();
+
+        await Tap(window, page, bell);
+        page.IsPaused.Should().BeTrue();
+        await Tap(window, page, Bell(view));
+        page.IsPaused.Should().BeFalse();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(320)]
+    [InlineData(360)]
+    [InlineData(412)]
+    public Task Phone_bell_and_card_line_up_with_the_hero_and_keep_the_rhythm(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (_, view, _) = await TodayViewHarness.Show(width, WithReminderToday("Beber água"));
+        var title = RectIn(Title(view), view);
+        var bell = RectIn(Bell(view), view);
+        var card = RectIn(Card(view), view);
+        var hero = RectIn(Hero(view), view);
+        var tiles = RectIn(Tiles(view), view);
+
+        bell.Center.Y.Should().BeApproximately(title.Center.Y, 1, "o sino centrado na altura do título");
+        bell.Right.Should().BeApproximately(hero.Right, 1, "o sino encosta na borda direita do conteúdo");
+        card.Left.Should().BeApproximately(hero.Left, 1, "o cartão alinha com o destaque à esquerda");
+        card.Right.Should().BeApproximately(hero.Right, 1, "o cartão alinha com o destaque à direita");
+
+        // O ritmo da página: título → cartão, cartão → destaque e destaque → blocos com o mesmo espaço.
+        var rhythm = tiles.Top - hero.Bottom;
+        (card.Top - title.Bottom).Should().BeApproximately(rhythm, 1, "título → cartão");
+        (hero.Top - card.Bottom).Should().BeApproximately(rhythm, 1, "cartão → destaque");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Phone_without_a_next_notification_leaves_no_gap_above_the_hero() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (_, view, page) = await TodayViewHarness.Show(360);
+        (page.ShowReminders, page.ShowNotificationCard).Should().Be((true, false));
+        Card(view).IsEffectivelyVisible.Should().BeFalse();
+        Bell(view).IsEffectivelyVisible.Should().BeTrue();
+
+        var title = RectIn(Title(view), view);
+        var hero = RectIn(Hero(view), view);
+        var tiles = RectIn(Tiles(view), view);
+        (hero.Top - title.Bottom).Should().BeApproximately(tiles.Top - hero.Bottom, 1, "sem o cartão, o título → destaque segue o ritmo");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    // A 320 px, com a pílula mais larga ("em 1 h 15 min", lembrete às 13:15) e com "Retomar" (pausa).
+    [Theory]
+    [InlineData(320, false, 9)]
+    [InlineData(320, false, 13)]
+    [InlineData(320, true, 9)]
+    [InlineData(360, true, 9)]
+    [InlineData(412, false, 9)]
+    public Task Phone_card_centers_its_content_and_trims_a_long_title(double width, bool paused, int fromHour) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var from = fromHour == 13 ? new TimeOnly(13, 15) : new TimeOnly(9, 0);
+        var (window, view, page) = await TodayViewHarness.Show(width, WithReminderToday(LongTitle, from));
+        page.HasNextNotificationIn.Should().BeTrue("o arranjo precisa do \"em X\" de um lembrete hoje");
+        if (fromHour == 13)
+            page.NextNotificationIn.Should().Be("em 1 h 15 min");
+        if (paused)
+            await Toggle(window, page);
+        var card = Card(view);
+        var inner = new Rect(card.Bounds.Size).Deflate(card.BorderThickness).Deflate(card.Padding);
+        var icon = card.GetVisualDescendants().OfType<Viewbox>().First(v => v.IsEffectivelyVisible);
+        var text = card.GetVisualDescendants().OfType<StackPanel>().First(s => s.IsEffectivelyVisible);
+        var pill = card.GetVisualDescendants().OfType<Control>()
+            .Single(c => c.Classes.Contains("next-notification-pill") && c.IsEffectivelyVisible);
+        var iconRect = RectIn(icon, card);
+        var textRect = RectIn(text, card);
+        var pillRect = RectIn(pill, card);
+
+        textRect.Center.Y.Should().BeApproximately(iconRect.Center.Y, 1, "texto e ícone centrados");
+        pillRect.Center.Y.Should().BeApproximately(iconRect.Center.Y, 1, "pílula e ícone centrados");
+        pillRect.Left.Should().BeGreaterThanOrEqualTo(textRect.Right - 0.5, "a pílula não fica sob o texto");
+        pillRect.Right.Should().BeLessThanOrEqualTo(inner.Right + 0.5, "a pílula fica inteira dentro do cartão");
+        pillRect.Left.Should().BeGreaterThanOrEqualTo(inner.Left);
+        RectIn(card, view).Right.Should().BeApproximately(RectIn(Hero(view), view).Right, 1);
+        // Nenhum texto do cartão é cortado: cabe, termina em reticências ou quebra linha.
+        foreach (var line in text.GetVisualChildren().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible))
+            line.TextLayout.Width.Should().BeLessThanOrEqualTo(line.Bounds.Width + 0.5, $"\"{line.Text}\" não pode ser cortado");
+
+        if (!paused)
+        {
+            var title = card.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == LongTitle);
+            var titleRect = RectIn(title, card);
+            titleRect.Right.Should().BeLessThanOrEqualTo(pillRect.Left + 0.5, "o título encolhe antes da pílula");
+            title.TextLayout.TextLines.Should().ContainSingle().Which.HasCollapsed.Should().BeTrue("o título longo termina em reticências");
+            // O MaxWidth de 200 do desktop não limita o celular: o título usa a largura que sobra no cartão.
+            titleRect.Right.Should().BeApproximately(textRect.Right, 1);
+            if (width >= 412)
+                titleRect.Width.Should().BeGreaterThan(200);
+        }
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Phone_keyboard_hides_the_notification_card_with_the_hero() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, _) = await TodayViewHarness.Show(360, WithReminderToday("Beber água"));
+        Card(view).IsEffectivelyVisible.Should().BeTrue();
+
+        view.FindControl<DockPanel>("PageRoot")!.Classes.Add("keyboard");
+        Settle(window);
+
+        (Hero(view).IsEffectivelyVisible, Tiles(view).IsEffectivelyVisible, Card(view).IsEffectivelyVisible)
+            .Should().Be((false, false, false));
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Desktop_keeps_the_bell_and_the_card_beside_the_title() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (_, view, _) = await TodayViewHarness.Show(1100, WithReminderToday("Beber água"));
+        var title = RectIn(Title(view), view);
+        var bell = RectIn(Bell(view), view);
+        var card = RectIn(Card(view), view);
+        (bell.Left > title.Right, card.Left > bell.Right).Should().Be((true, true));
+        card.Top.Should().BeLessThan(title.Bottom, "no desktop o cartão fica na linha do título");
+        Header(view).GetVisualDescendants().OfType<Border>()
+            .Single(b => b.Classes.Contains("today-header-sep")).IsEffectivelyVisible.Should().BeTrue();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    // Uma meta com lembrete a cada 2 h de from (09:00 se não dito) às 18:00 (quarta, 12:00 no relógio falso): o próximo
+    // é hoje.
+    private static Func<TodayHarnessContext, Task> WithReminderToday(string title, TimeOnly? from = null) => async c =>
+        await c.GoalService.CreateAsync(NewDraft(title) with { ActiveFrom = from ?? new TimeOnly(9, 0) },
+            TestContext.Current.CancellationToken);
+
+    private static Grid Header(TodayView view) =>
+        view.GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("today-header"));
+
+    private static TextBlock Title(TodayView view) =>
+        view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("page-title"));
+
+    private static Button Bell(TodayView view) =>
+        view.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("today-bell"));
+
+    private static Border Card(TodayView view) =>
+        view.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("next-notification"));
+
+    private static Border Hero(TodayView view) =>
+        view.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("hero"));
+
+    private static UniformGrid Tiles(TodayView view) =>
+        view.GetVisualDescendants().OfType<UniformGrid>().Single(g => g.Classes.Contains("tiles"));
+
+    private static Rect RectIn(Visual control, Visual relativeTo) =>
+        new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(relativeTo)!.Value);
+
+    private static void Settle(Window window)
+    {
+        for (var i = 0; i < 3; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            window.UpdateLayout();
+        }
+    }
+
+    // O toque no botão: o comando, e espera a pausa gravar e a página recarregar.
+    private static async Task Tap(Window window, TodayPageViewModel page, Button button)
+    {
+        button.Command.Should().NotBeNull();
+        button.Command!.CanExecute(button.CommandParameter).Should().BeTrue();
+        button.Command.Execute(button.CommandParameter);
+        await WaitForReload(window, page);
+    }
+
+    private static async Task Toggle(Window window, TodayPageViewModel page)
+    {
+        await page.TogglePauseCommand.ExecuteAsync(null);
+        await WaitForReload(window, page);
+    }
+
+    private static async Task WaitForReload(Window window, TodayPageViewModel page)
+    {
+        if (page.TogglePauseCommand.ExecutionTask is { } toggle)
+            await toggle;
+        if (page.LoadCommand.ExecutionTask is { } load)
+            await load;
+        Settle(window);
+    }
 
     private static GoalDraft NewDraft(string name) =>
         new(name, Recurrence.Daily, 3, "book", GoalColor.Purple, 120, new TimeOnly(9, 0), new TimeOnly(18, 0),

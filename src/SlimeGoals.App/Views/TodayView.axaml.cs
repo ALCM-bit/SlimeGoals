@@ -46,6 +46,15 @@ public partial class TodayView : UserControl
         Summary.ColumnDefinitions = new ColumnDefinitions(mode == TodayLayoutMode.Top ? "2*,3*" : "*");
         // A linha de "Esta semana" só existe ao lado: vazia, ela ainda levaria o espaçamento entre linhas.
         Summary.RowDefinitions = new RowDefinitions(mode == TodayLayoutMode.Side ? "Auto,Auto,Auto" : "Auto,Auto");
+        // O cartão da próxima notificação: no desktop, no grupo do sino, centrado com ele (decisão 18); no celular, na
+        // segunda linha do cabeçalho, na largura da página (decisão 25). Um cartão só, que troca de pai: fora do grupo,
+        // o sino e o separador se centrariam na linha do título, e não no cartão, e o arredondamento os deslocava 1 px.
+        Panel host = mode == TodayLayoutMode.Phone ? HeaderGrid : HeaderTools;
+        if (NotificationCard.Parent != host)
+        {
+            (NotificationCard.Parent as Panel)?.Children.Remove(NotificationCard);
+            host.Children.Add(NotificationCard);
+        }
     }
 
     private void OnTagStripWheel(object? sender, PointerWheelEventArgs e)
