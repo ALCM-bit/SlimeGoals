@@ -139,16 +139,16 @@ public sealed class TodayCompletedViewTests
         {
             var tile = RectIn(tiles[i], view);
             // De um quadro ao seguinte: a largura dele e o espaço da grade (12).
-            tile.Left.Should().BeApproximately(left + i * (tileWidth + 12), 1, $"quadro {i}");
-            tile.Top.Should().BeApproximately(top, 1, $"quadro {i}");
-            tile.Width.Should().BeApproximately(tileWidth, 1, $"quadro {i}");
-            tile.Height.Should().BeApproximately(tileHeight, 1, $"quadro {i}");
+            tile.Left.Should().BeApproximately(left + i * (tileWidth + 12), 0.5, $"quadro {i}");
+            tile.Top.Should().BeApproximately(top, 0.5, $"quadro {i}");
+            tile.Width.Should().BeApproximately(tileWidth, 0.5, $"quadro {i}");
+            tile.Height.Should().BeApproximately(tileHeight, 0.5, $"quadro {i}");
             var grid = tiles[i].GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("stat-wide"));
             var content = grid.GetVisualChildren().OfType<Control>().Select(c => RectIn(c, tiles[i])).Aggregate((a, b) => a.Union(b));
-            content.Left.Should().BeApproximately(contentLeft, 1, $"conteúdo do quadro {i}");
-            content.Top.Should().BeApproximately(contentTop, 1, $"conteúdo do quadro {i}");
-            content.Width.Should().BeApproximately(contentWidth, 1, $"conteúdo do quadro {i}");
-            content.Height.Should().BeApproximately(contentHeight, 1, $"conteúdo do quadro {i}");
+            content.Left.Should().BeApproximately(contentLeft, 0.5, $"conteúdo do quadro {i}");
+            content.Top.Should().BeApproximately(contentTop, 0.5, $"conteúdo do quadro {i}");
+            content.Width.Should().BeApproximately(contentWidth, 0.5, $"conteúdo do quadro {i}");
+            content.Height.Should().BeApproximately(contentHeight, 0.5, $"conteúdo do quadro {i}");
         }
         return true;
     }, TestContext.Current.CancellationToken);
