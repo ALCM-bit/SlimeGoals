@@ -26,7 +26,22 @@ public sealed partial class TodayTagFilterViewModel : ObservableObject
 
     [ObservableProperty] public partial bool HasSelection { get; private set; }
 
-    /// <summary>"5 de 9 metas", só com seleção.</summary>
+    /// <summary>
+    /// A vista aberta do Hoje: false, "Em andamento"; true, "Concluídas". O cartão só aparece na vista a que pertence
+    /// (<see cref="TodayGoalViewModel.InCompleted"/>). Os chips e as contagens deles seguem sobre o dia inteiro, para a
+    /// seleção não se perder ao trocar de vista.
+    /// </summary>
+    public bool ShowCompleted
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+                Apply();
+        }
+    }
+
+    /// <summary>"5 de 9 metas" (da vista aberta), só com seleção.</summary>
     [ObservableProperty] public partial string? SummaryText { get; private set; }
 
     /// <summary>Há seleção e nenhum cartão passa por ela.</summary>
@@ -105,11 +120,12 @@ public sealed partial class TodayTagFilterViewModel : ObservableObject
     {
         var any = _selected.Count > 0;
         foreach (var goal in _goals)
-            goal.IsShown = !any || goal.Tags.Any(t => _selected.Contains(t.Name));
+            goal.IsShown = goal.InCompleted == ShowCompleted && (!any || goal.Tags.Any(t => _selected.Contains(t.Name)));
+        var inView = _goals.Count(g => g.InCompleted == ShowCompleted);
         var shown = _goals.Count(g => g.IsShown);
         IsVisible = Chips.Count > 0;
         HasSelection = any;
-        SummaryText = any ? $"{shown} de {_goals.Count} metas" : null;
+        SummaryText = any ? $"{shown} de {inView} metas" : null;
         IsFilteredEmpty = any && shown == 0;
     }
 }

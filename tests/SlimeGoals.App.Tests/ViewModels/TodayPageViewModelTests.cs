@@ -1784,4 +1784,133 @@ public class TodayPageViewModelTests
 
         (stopped.PanelError, Card(page, "Estudar").IsTimerStopped).Should().Be(("Informe um valor.", true));
     }
+
+    // ---- Vista das concluídas no Hoje (specs/Concluidas_no_Hoje_v1.md) ----
+
+    private async Task<TodayPageViewModel> WithOneMetAsync()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        await Create("Água");
+        var page = await Loaded();
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        return page;
+    }
+
+    [Fact]
+    public async Task Opens_on_the_in_progress_view_and_lists_only_unmet_goals()
+    {
+        var page = await WithOneMetAsync();
+
+        page.ShowCompleted.Should().BeFalse();
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Água");
+    }
+
+    [Fact]
+    public async Task Completed_tile_switches_to_the_met_goals()
+    {
+        var page = await WithOneMetAsync();
+
+        page.ShowCompleted = true;
+
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Mesa");
+        (page.ListTitle, page.ListTitleWide).Should().Be(("Concluídas hoje", "Concluídas hoje"));
+        page.IsInProgressView.Should().BeFalse();
+        page.ShowCompleted = false;
+        (page.ListTitle, page.ListTitleWide).Should().Be(("Metas de hoje", "Suas metas de hoje"));
+        page.IsInProgressView.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Activate_returns_to_the_in_progress_view()
+    {
+        var page = await WithOneMetAsync();
+        page.ShowCompleted = true;
+
+        page.Activate();
+        await WaitUntilAsync(() => !page.ShowCompleted && page.Goals.Count > 0);
+
+        page.ShowCompleted.Should().BeFalse();
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Água");
+    }
+
+    [Fact]
+    public async Task Running_timer_keeps_a_met_goal_in_progress()
+    {
+        var goal = await Create("Estudar", Measure.Duration, 60, unit: null);
+        await CheckinService.AdjustAsync(goal.Id, 60, null);
+        var page = await Loaded();
+        Card(page, "Estudar").InCompleted.Should().BeTrue();
+
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        (Card(page, "Estudar").IsMet, Card(page, "Estudar").InCompleted).Should().Be((true, false));
+        (page.InProgress, page.Completed).Should().Be((1, 0));
+
+        await page.StopTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        (Card(page, "Estudar").IsTimerStopped, Card(page, "Estudar").InCompleted).Should().Be((true, false));
+        (page.InProgress, page.Completed).Should().Be((1, 0));
+    }
+
+    [Fact]
+    public async Task Quantity_above_target_stays_completed()
+    {
+        await Create("Água", target: 2);
+        var page = await Loaded();
+        await page.IncrementCommand.ExecuteAsync(Card(page, "Água"));
+        await page.IncrementCommand.ExecuteAsync(Card(page, "Água"));
+        Card(page, "Água").InCompleted.Should().BeTrue();
+
+        await page.IncrementCommand.ExecuteAsync(Card(page, "Água"));
+
+        (Card(page, "Água").InCompleted, page.InProgress, page.Completed).Should().Be((true, 0, 1));
+    }
+
+    [Fact]
+    public async Task Counts_follow_the_views()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        await Create("Cama", Measure.Completion, 1);
+        var study = await Create("Estudar", Measure.Duration, 60, unit: null);
+        await Create("Água");
+        await CheckinService.AdjustAsync(study.Id, 60, null);
+        var page = await Loaded();
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Cama"));
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+
+        (page.InProgress, page.Completed).Should().Be((2, 2));
+        page.Goals.Count(g => !g.InCompleted).Should().Be(page.InProgress);
+        page.Goals.Count(g => g.InCompleted).Should().Be(page.Completed);
+        page.ShowCompleted = true;
+        page.Goals.Count(g => g.IsShown).Should().Be(page.Completed);
+        page.ShowCompleted = false;
+        page.Goals.Count(g => g.IsShown).Should().Be(page.InProgress);
+    }
+
+    [Fact]
+    public async Task Empty_view_messages()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        page.ViewEmptyMessage.Should().BeNull();
+
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        (page.ViewEmptyMessage, page.HasViewEmptyMessage).Should().Be(("Tudo feito por hoje.", true));
+        page.ShowCompleted = true;
+        (page.ViewEmptyMessage is null, page.HasViewEmptyMessage).Should().Be((true, false));
+
+        await page.UncompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        (page.ViewEmptyMessage, page.HasViewEmptyMessage).Should().Be(("Nenhuma meta concluída hoje ainda.", true));
+        page.ShowCompleted = false;
+        page.ViewEmptyMessage.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Day_without_goals_has_no_view_message()
+    {
+        var page = await Loaded();
+
+        (page.IsEmpty, page.ViewEmptyMessage is null, page.HasViewEmptyMessage).Should().Be((true, true, false));
+        page.ShowCompleted = true;
+        (page.IsEmpty, page.ViewEmptyMessage is null).Should().Be((true, true));
+    }
 }

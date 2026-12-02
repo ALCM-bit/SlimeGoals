@@ -88,6 +88,12 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     public double Fraction { get; }
     public bool IsMet { get; }
 
+    /// <summary>
+    /// O cartão pertence à vista "Concluídas": a meta está cumprida e não há cronômetro nela, nem rodando nem parado à
+    /// espera de decisão (o tempo pode ainda mudar). Mais quantidade que a meta continua concluída.
+    /// </summary>
+    public bool InCompleted => IsMet && !IsTimerRunning && !IsTimerStopped;
+
     // ---- Painel de valor (só tempo; a quantidade usa só −/+) ----
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsRowPanels))]

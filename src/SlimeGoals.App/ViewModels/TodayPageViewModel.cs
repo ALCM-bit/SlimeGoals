@@ -215,7 +215,50 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     public bool IsEmpty => Goals.Count == 0;
     public string EmptyMessage => "Nenhuma meta para hoje. Crie uma em Metas.";
 
-    public override void Activate() => LoadCommand.Execute(null);
+    /// <summary>
+    /// A vista aberta da lista: false, "Em andamento"; true, "Concluídas" (spec Concluídas no Hoje). Quem repassa a vista
+    /// ao filtro; a página sempre abre em "Em andamento".
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsInProgressView), nameof(ListTitle), nameof(ListTitleWide), nameof(ViewEmptyMessage),
+        nameof(HasViewEmptyMessage))]
+    public partial bool ShowCompleted { get; set; }
+
+    partial void OnShowCompletedChanged(bool value) => Filter.ShowCompleted = value;
+
+    /// <summary>O inverso de <see cref="ShowCompleted"/>, para dois RadioButtons ligados nos dois sentidos.</summary>
+    public bool IsInProgressView
+    {
+        get => !ShowCompleted;
+        set => ShowCompleted = !value;
+    }
+
+    public string ListTitle => ShowCompleted ? "Concluídas hoje" : "Metas de hoje";
+
+    public string ListTitleWide => ShowCompleted ? "Concluídas hoje" : "Suas metas de hoje";
+
+    /// <summary>
+    /// Aviso da vista aberta sem cartões, com o dia tendo metas. Com tags selecionadas e a vista vazia vale o aviso do
+    /// filtro, não este.
+    /// </summary>
+    public string? ViewEmptyMessage => Goals.Count == 0 || Filter.HasSelection || Goals.Any(g => g.InCompleted == ShowCompleted)
+        ? null
+        : ShowCompleted ? "Nenhuma meta concluída hoje ainda." : "Tudo feito por hoje.";
+
+    public bool HasViewEmptyMessage => ViewEmptyMessage is not null;
+
+    private void RefreshViewEmpty()
+    {
+        OnPropertyChanged(nameof(ViewEmptyMessage));
+        OnPropertyChanged(nameof(HasViewEmptyMessage));
+    }
+
+    /// <summary>Ao voltar para a tela, a lista abre em "Em andamento".</summary>
+    public override void Activate()
+    {
+        ShowCompleted = false;
+        LoadCommand.Execute(null);
+    }
 
     /// <summary>Fora do Hoje, o "em X min" do cartão para; a recarga do <see cref="Activate"/> o põe de volta.</summary>
     public override void Deactivate()
@@ -235,6 +278,11 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             // Assina uma vez (a página vive com o app); pode chegar de qualquer thread, recarrega na da interface.
             _subscribed = true;
             changes.Changed += (_, _) => OnUi(() => LoadCommand.Execute(null));
+            Filter.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(TodayTagFilterViewModel.HasSelection))
+                    RefreshViewEmpty();
+            };
             if (account is not null)
                 account.StatusChanged += (_, _) => OnUi(() => _ = RefreshSyncWarningAsync());
         }
@@ -277,6 +325,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 Goals.Add(card);
             }
             Filter.Refresh(Goals);
+            RefreshViewEmpty();
             var running = Goals.FirstOrDefault(g => g.IsTimerRunning);
             if (draft is not null && running is not null && running.Goal.Id == draft.Goal.Id
                 && (draft.IsSwitchingTask || draft.IsEditingTask
@@ -300,7 +349,9 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             };
             IsOffscreenTimerRunning = _offscreenTimer is { StoppedAt: null };
             UpdateOffscreenText();
-            (WeekPercent, InProgress, Completed) = (snapshot.Week.Percent, snapshot.Week.InProgress, snapshot.Week.Completed);
+            // As contagens seguem os cartões de cada vista (cronômetro ligado conta em andamento), não o snapshot da semana.
+            (WeekPercent, InProgress, Completed) =
+                (snapshot.Week.Percent, Goals.Count(g => !g.InCompleted), Goals.Count(g => g.InCompleted));
             if (snapshot.Timer is { StoppedAt: null })
                 _ticker = time.CreateTimer(_ => OnUi(Tick), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             if (running is not null)
