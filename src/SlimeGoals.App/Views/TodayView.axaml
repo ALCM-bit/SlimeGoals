@@ -6,144 +6,152 @@
              x:Class="SlimeGoals.App.Views.TodayView"
              x:DataType="vm:TodayPageViewModel">
   <UserControl.Resources>
+    <!-- Cada cartão fica num CollapseDecorator, com a margem de baixo dentro dele: ao sair da vista a caixa fecha a
+         altura toda, sem sobrar o vão da margem (spec Concluidas_no_Hoje_v1 §4, "A animação") -->
     <DataTemplate x:Key="TodayGoalCard" x:DataType="vm:TodayGoalViewModel">
-      <Border Classes="card today" Classes.met="{Binding IsMet}" Margin="0,0,0,10" IsVisible="{Binding IsShown}">
-        <StackPanel Spacing="12">
-          <!-- Duas linhas: a segunda só tem, sob os botões, o próximo lembrete (decisão 15 da interface no Android) -->
-          <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14">
-            <Border Classes="icon-tile" Grid.RowSpan="2"
-                    Background="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Bg}">
-              <Viewbox Width="22" Height="22">
-                <Canvas Width="24" Height="24">
-                  <Path Classes="goal-icon" Data="{Binding IconKey, Converter={StaticResource IconGeometry}}"
-                        Stroke="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
-                </Canvas>
-              </Viewbox>
-            </Border>
+      <views:CollapseDecorator Classes.collapsing="{Binding IsCollapsing}" AnimateIn="{Binding IsEntering}"
+                               IsVisible="{Binding IsShown}">
+        <Border Classes="card today" Classes.met="{Binding IsMet}" Margin="0,0,0,10">
+          <StackPanel Spacing="12">
+            <!-- Duas linhas: a segunda só tem, sob os botões, o próximo lembrete (decisão 15 da interface no Android) -->
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14">
+              <Border Classes="icon-tile" Grid.RowSpan="2"
+                      Background="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Bg}">
+                <Viewbox Width="22" Height="22">
+                  <Canvas Width="24" Height="24">
+                    <Path Classes="goal-icon" Data="{Binding IconKey, Converter={StaticResource IconGeometry}}"
+                          Stroke="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
+                  </Canvas>
+                </Viewbox>
+              </Border>
 
-            <StackPanel Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" Spacing="6">
-              <DockPanel LastChildFill="True">
-                <!-- Meta cumprida: a palavra na tela larga; na estreita, o ✓ dos Relatórios, que não espreme o título -->
-                <TextBlock DockPanel.Dock="Right" Classes="met-tag" Classes.met="{Binding IsMet}" Text="concluída" />
-                <Path DockPanel.Dock="Right" Classes="met-icon in-title" Classes.met="{Binding IsMet}"
-                      Data="{StaticResource IconCheck}" AutomationProperties.Name="concluída" ToolTip.Tip="Concluída" />
-                <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-              </DockPanel>
-              <!-- Na tela estreita o tempo corrido vem para cá: ao lado dos botões ele espremia o título -->
-              <TextBlock Classes="elapsed narrow" Classes.running="{Binding IsTimerRunning}" Text="{Binding Elapsed}" />
-              <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource Muted}" FontSize="13"
-                         TextWrapping="Wrap" />
-            </StackPanel>
+              <StackPanel Grid.Column="1" Grid.RowSpan="2" VerticalAlignment="Center" Spacing="6">
+                <DockPanel LastChildFill="True">
+                  <!-- Meta cumprida: a palavra na tela larga; na estreita, o ✓ dos Relatórios, que não espreme o título -->
+                  <TextBlock DockPanel.Dock="Right" Classes="met-tag" Classes.met="{Binding IsMet}" Text="concluída" />
+                  <Path DockPanel.Dock="Right" Classes="met-icon in-title" Classes.met="{Binding IsMet}"
+                        Data="{StaticResource IconCheck}" AutomationProperties.Name="concluída" ToolTip.Tip="Concluída" />
+                  <TextBlock Text="{Binding Title}" FontSize="16" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+                <!-- Na tela estreita o tempo corrido vem para cá: ao lado dos botões ele espremia o título -->
+                <TextBlock Classes="elapsed narrow" Classes.running="{Binding IsTimerRunning}" Text="{Binding Elapsed}" />
+                <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource Muted}" FontSize="13"
+                           TextWrapping="Wrap" />
+              </StackPanel>
 
-            <views:TodayGoalActions Grid.Column="2" VerticalAlignment="Center" />
+              <views:TodayGoalActions Grid.Column="2" VerticalAlignment="Center" />
 
-            <StackPanel Grid.Row="1" Grid.Column="2" Classes="next-reminder" IsVisible="{Binding HasNextReminder}"
-                        ToolTip.Tip="Próximo lembrete">
-              <Path Data="{StaticResource IconBell}" />
-              <TextBlock Text="{Binding NextReminder}" />
-            </StackPanel>
-          </Grid>
+              <StackPanel Grid.Row="1" Grid.Column="2" Classes="next-reminder" IsVisible="{Binding HasNextReminder}"
+                          ToolTip.Tip="Próximo lembrete">
+                <Path Data="{StaticResource IconBell}" />
+                <TextBlock Text="{Binding NextReminder}" />
+              </StackPanel>
+            </Grid>
 
-          <!-- Tarefa do cronômetro rodando: na largura do cartão, para não espremer o título na tela estreita -->
-          <views:TodayTimerTask IsVisible="{Binding IsTimerRunning}" />
+            <!-- Tarefa do cronômetro rodando: na largura do cartão, para não espremer o título na tela estreita -->
+            <views:TodayTimerTask IsVisible="{Binding IsTimerRunning}" />
 
-          <!-- Barra na largura do cartão: igual em todos, sem depender dos botões ao lado do texto -->
-          <ProgressBar Classes="goal" Minimum="0" Maximum="1" views:ProgressAnimation.Value="{Binding Fraction}"
-                       views:ProgressAnimation.Key="{Binding Goal.Id, StringFormat=card-{0}}" />
+            <!-- Barra na largura do cartão: igual em todos, sem depender dos botões ao lado do texto -->
+            <ProgressBar Classes="goal" Minimum="0" Maximum="1" views:ProgressAnimation.Value="{Binding Fraction}"
+                         views:ProgressAnimation.Key="{Binding Goal.Id, StringFormat=card-{0}}" />
 
-          <!-- Tags da meta: a primeira e o "+N" (decisão 25), só se ela tem tags -->
-          <views:TodayGoalTags IsVisible="{Binding HasTags}" HorizontalAlignment="Left" />
+            <!-- Tags da meta: a primeira e o "+N" (decisão 25), só se ela tem tags -->
+            <views:TodayGoalTags IsVisible="{Binding HasTags}" HorizontalAlignment="Left" />
 
-          <!-- Trechos de hoje, lançar valor e cronômetro parado -->
-          <views:TodayGoalPanels>
-            <views:TodayGoalPanels.IsVisible>
-              <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                <Binding Path="HasChunks" />
-                <Binding Path="IsPanelOpen" />
-                <Binding Path="IsTimerStopped" />
-              </MultiBinding>
-            </views:TodayGoalPanels.IsVisible>
-          </views:TodayGoalPanels>
-        </StackPanel>
-      </Border>
+            <!-- Trechos de hoje, lançar valor e cronômetro parado -->
+            <views:TodayGoalPanels>
+              <views:TodayGoalPanels.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                  <Binding Path="HasChunks" />
+                  <Binding Path="IsPanelOpen" />
+                  <Binding Path="IsTimerStopped" />
+                </MultiBinding>
+              </views:TodayGoalPanels.IsVisible>
+            </views:TodayGoalPanels>
+          </StackPanel>
+        </Border>
+      </views:CollapseDecorator>
     </DataTemplate>
 
     <!-- Linha da meta (desktop, decisões 16 e 18), num cartão próprio: ícone; título, selo "Concluída" e a primeira tag;
          progresso e barra; à direita o botão principal. O sino com a hora, "−", "✕" e "⋯" aparecem ao passar o mouse.
          A coluna dos botões é a mesma em todas as linhas (SharedSizeGroup), para as barras ficarem alinhadas -->
     <DataTemplate x:Key="TodayGoalRow" x:DataType="vm:TodayGoalViewModel">
-      <Border Classes="today-row" Classes.met="{Binding IsMet}" IsVisible="{Binding IsShown}">
-        <StackPanel Spacing="12">
-          <Grid ColumnSpacing="18">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="Auto" />
-              <ColumnDefinition Width="5*" />
-              <ColumnDefinition Width="6*" />
-              <ColumnDefinition Width="Auto" SharedSizeGroup="RowActions" />
-            </Grid.ColumnDefinitions>
-            <Border Classes="icon-tile row-icon"
-                    Background="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Bg}">
-              <Viewbox Width="26" Height="26">
-                <Canvas Width="24" Height="24">
-                  <Path Classes="goal-icon" Data="{Binding IconKey, Converter={StaticResource IconGeometry}}"
-                        Stroke="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
-                </Canvas>
-              </Viewbox>
-            </Border>
+      <views:CollapseDecorator Classes.collapsing="{Binding IsCollapsing}" AnimateIn="{Binding IsEntering}"
+                               IsVisible="{Binding IsShown}">
+        <Border Classes="today-row" Classes.met="{Binding IsMet}">
+          <StackPanel Spacing="12">
+            <Grid ColumnSpacing="18">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="5*" />
+                <ColumnDefinition Width="6*" />
+                <ColumnDefinition Width="Auto" SharedSizeGroup="RowActions" />
+              </Grid.ColumnDefinitions>
+              <Border Classes="icon-tile row-icon"
+                      Background="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Bg}">
+                <Viewbox Width="26" Height="26">
+                  <Canvas Width="24" Height="24">
+                    <Path Classes="goal-icon" Data="{Binding IconKey, Converter={StaticResource IconGeometry}}"
+                          Stroke="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
+                  </Canvas>
+                </Viewbox>
+              </Border>
 
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
-              <views:TitleBadgePanel Spacing="12">
-                <TextBlock Classes="row-title" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
-                           ToolTip.Tip="{Binding Title}" />
-                <!-- Só o ✓ (decisão 24): com a palavra, o selo cortava o título numa linha estreita -->
-                <Border Classes="met-badge" IsVisible="{Binding IsMet}"
-                        ToolTip.Tip="Concluída" AutomationProperties.Name="Concluída">
-                  <!-- Na grade 24×24 do ícone: com Stretch, o ✓ (mais largo que alto) ficava no alto do círculo -->
-                  <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <Canvas Width="24" Height="24">
-                      <Path Classes="met-badge-icon" Data="{StaticResource IconCheck}" />
-                    </Canvas>
-                  </Viewbox>
-                </Border>
-              </views:TitleBadgePanel>
-              <!-- Só a primeira tag, e "+N" para as outras (decisão 18); depois, o sino com a hora do próximo lembrete,
-                   que aparece com o mouse sobre a linha ou o foco nela (decisão 20). A coluna das tags tem a mesma largura
-                   em todas as linhas (SharedSizeGroup): os sinos ficam alinhados -->
-              <Grid ColumnSpacing="14">
-                <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="Auto" SharedSizeGroup="RowTags" />
-                  <ColumnDefinition Width="Auto" />
-                </Grid.ColumnDefinitions>
-                <Grid.IsVisible>
-                  <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                    <Binding Path="HasTags" />
-                    <Binding Path="HasNextReminder" />
-                  </MultiBinding>
-                </Grid.IsVisible>
-                <views:TodayGoalTags IsVisible="{Binding HasTags}" />
-                <StackPanel Grid.Column="1" Classes="next-reminder row-reminder" IsVisible="{Binding HasNextReminder}"
-                            ToolTip.Tip="Próximo lembrete">
-                  <Path Data="{StaticResource IconBell}" />
-                  <TextBlock Text="{Binding NextReminder}" />
-                </StackPanel>
-              </Grid>
-            </StackPanel>
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+                <views:TitleBadgePanel Spacing="12">
+                  <TextBlock Classes="row-title" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                             ToolTip.Tip="{Binding Title}" />
+                  <!-- Só o ✓ (decisão 24): com a palavra, o selo cortava o título numa linha estreita -->
+                  <Border Classes="met-badge" IsVisible="{Binding IsMet}"
+                          ToolTip.Tip="Concluída" AutomationProperties.Name="Concluída">
+                    <!-- Na grade 24×24 do ícone: com Stretch, o ✓ (mais largo que alto) ficava no alto do círculo -->
+                    <Viewbox Width="16" Height="16" HorizontalAlignment="Center" VerticalAlignment="Center">
+                      <Canvas Width="24" Height="24">
+                        <Path Classes="met-badge-icon" Data="{StaticResource IconCheck}" />
+                      </Canvas>
+                    </Viewbox>
+                  </Border>
+                </views:TitleBadgePanel>
+                <!-- Só a primeira tag, e "+N" para as outras (decisão 18); depois, o sino com a hora do próximo lembrete,
+                     que aparece com o mouse sobre a linha ou o foco nela (decisão 20). A coluna das tags tem a mesma largura
+                     em todas as linhas (SharedSizeGroup): os sinos ficam alinhados -->
+                <Grid ColumnSpacing="14">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" SharedSizeGroup="RowTags" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <Grid.IsVisible>
+                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                      <Binding Path="HasTags" />
+                      <Binding Path="HasNextReminder" />
+                    </MultiBinding>
+                  </Grid.IsVisible>
+                  <views:TodayGoalTags IsVisible="{Binding HasTags}" />
+                  <StackPanel Grid.Column="1" Classes="next-reminder row-reminder" IsVisible="{Binding HasNextReminder}"
+                              ToolTip.Tip="Próximo lembrete">
+                    <Path Data="{StaticResource IconBell}" />
+                    <TextBlock Text="{Binding NextReminder}" />
+                  </StackPanel>
+                </Grid>
+              </StackPanel>
 
-            <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="10">
-              <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource Muted}" FontSize="14"
-                         TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProgressText}" />
-              <ProgressBar Classes="goal" Minimum="0" Maximum="1" views:ProgressAnimation.Value="{Binding Fraction}"
-                           views:ProgressAnimation.Key="{Binding Goal.Id, StringFormat=row-{0}}" />
-            </StackPanel>
+              <StackPanel Grid.Column="2" VerticalAlignment="Center" Spacing="10">
+                <TextBlock Text="{Binding ProgressText}" Foreground="{DynamicResource Muted}" FontSize="14"
+                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding ProgressText}" />
+                <ProgressBar Classes="goal" Minimum="0" Maximum="1" views:ProgressAnimation.Value="{Binding Fraction}"
+                             views:ProgressAnimation.Key="{Binding Goal.Id, StringFormat=row-{0}}" />
+              </StackPanel>
 
-            <views:TodayGoalActions Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" />
-          </Grid>
+              <views:TodayGoalActions Grid.Column="3" VerticalAlignment="Center" HorizontalAlignment="Right" />
+            </Grid>
 
-          <!-- Abaixo da linha, alinhados ao título: tarefa do cronômetro e os painéis da meta -->
-          <views:TodayTimerTask Classes="row-detail" IsVisible="{Binding IsTimerRunning}" />
-          <views:TodayGoalPanels Classes="row-detail" IsVisible="{Binding ShowsRowPanels}" />
-        </StackPanel>
-      </Border>
+            <!-- Abaixo da linha, alinhados ao título: tarefa do cronômetro e os painéis da meta -->
+            <views:TodayTimerTask Classes="row-detail" IsVisible="{Binding IsTimerRunning}" />
+            <views:TodayGoalPanels Classes="row-detail" IsVisible="{Binding ShowsRowPanels}" />
+          </StackPanel>
+        </Border>
+      </views:CollapseDecorator>
     </DataTemplate>
   </UserControl.Resources>
 
@@ -431,6 +439,26 @@
       <Setter Property="Background" Value="{DynamicResource Selected}" />
       <Setter Property="BorderBrush" Value="{DynamicResource PrimarySoft}" />
     </Style>
+    <!-- Quadro de destino de uma meta que trocou de vista: pulsa uma vez (spec Concluidas_no_Hoje_v1 §4). Um segundo
+         pulso no meio do primeiro tira e põe a classe de novo, e a animação recomeça -->
+    <Style Selector="RadioButton.stat-toggle.pulsing">
+      <Style.Animations>
+        <Animation Duration="{x:Static vm:TodayListMotion.Pulse}" Easing="SineEaseInOut">
+          <KeyFrame Cue="0%">
+            <Setter Property="ScaleTransform.ScaleX" Value="1" />
+            <Setter Property="ScaleTransform.ScaleY" Value="1" />
+          </KeyFrame>
+          <KeyFrame Cue="50%">
+            <Setter Property="ScaleTransform.ScaleX" Value="1.06" />
+            <Setter Property="ScaleTransform.ScaleY" Value="1.06" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="ScaleTransform.ScaleX" Value="1" />
+            <Setter Property="ScaleTransform.ScaleY" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
     <!-- No ponteiro, só um realce leve no quadro fechado; a seleção não depende dele -->
     <Style Selector="RadioButton.stat-toggle:pointerover:not(:checked) > Border.stat">
       <Setter Property="Background" Value="{DynamicResource NavHover}" />
@@ -512,6 +540,13 @@
     </Style>
     <Style Selector="DockPanel.top views|TagChip:not(.small) TextBlock.tag-chip-name, DockPanel.side views|TagChip:not(.small) TextBlock.tag-chip-name">
       <Setter Property="FontSize" Value="15" />
+    </Style>
+    <!-- Cartão saindo da vista, depois da barra e da pausa: a caixa em volta dele esmaece, sobe um pouco e diminui
+         enquanto fecha a altura, nas transições do CollapseDecorator (spec Concluidas_no_Hoje_v1 §4) -->
+    <Style Selector="views|CollapseDecorator.collapsing">
+      <Setter Property="Openness" Value="0" />
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="RenderTransform" Value="scale(0.96) translateY(-8px)" />
     </Style>
     <!-- Cada linha é um cartão, com o fundo e a borda do cartão do celular -->
     <Style Selector="Border.today-row">
@@ -766,6 +801,7 @@
                  da lista (spec Concluidas_no_Hoje_v1 §4); o da sequência só informa -->
             <UniformGrid Classes="tiles">
               <RadioButton Classes="stat-toggle" GroupName="today-view" IsChecked="{Binding IsInProgressView}"
+                           Classes.pulsing="{Binding IsInProgressTilePulsing}"
                            ToolTip.Tip="Em andamento" AutomationProperties.Name="Em andamento">
                 <Border Classes="stat">
                   <ContentControl Classes="stat-fit">
@@ -784,6 +820,7 @@
                 </Border>
               </RadioButton>
               <RadioButton Classes="stat-toggle" GroupName="today-view" IsChecked="{Binding ShowCompleted}"
+                           Classes.pulsing="{Binding IsCompletedTilePulsing}"
                            ToolTip.Tip="{Binding CompletedLabel}" AutomationProperties.Name="{Binding CompletedLabel}">
                 <Border Classes="stat">
                   <ContentControl Classes="stat-fit">

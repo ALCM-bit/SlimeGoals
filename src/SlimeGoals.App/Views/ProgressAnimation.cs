@@ -3,6 +3,7 @@ using Avalonia.Animation;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using SlimeGoals.App.ViewModels;
 
 namespace SlimeGoals.App.Views;
 
@@ -14,7 +15,8 @@ namespace SlimeGoals.App.Views;
 /// </summary>
 public static class ProgressAnimation
 {
-    public static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(300);
+    /// <summary>O mesmo tempo que o Hoje espera a barra antes de tirar a meta da vista (<see cref="TodayListMotion.BarFill"/>).</summary>
+    public static readonly TimeSpan Duration = TodayListMotion.BarFill;
 
     public static readonly AttachedProperty<double> ValueProperty =
         AvaloniaProperty.RegisterAttached<ProgressBar, double>("Value", typeof(ProgressAnimation));
