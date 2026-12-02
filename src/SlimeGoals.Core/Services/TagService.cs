@@ -11,8 +11,6 @@ namespace SlimeGoals.Core.Services;
 /// </summary>
 public sealed class TagService(ITagRepository tags, IGoalRepository goals, TimeProvider time, DataChangeNotifier? changes = null)
 {
-    private static readonly GoalColor[] Palette = [GoalColor.Purple, GoalColor.Pink, GoalColor.Amber, GoalColor.Green];
-
     private readonly Lock _renamesLock = new();
     private readonly List<TagRename> _renames = [];
 
@@ -155,14 +153,17 @@ public sealed class TagService(ITagRepository tags, IGoalRepository goals, TimeP
             [.. links.Select(l => l with { RemovedAt = instant, UpdatedAt = instant })]), ct);
     }
 
-    /// <summary>A primeira cor da paleta sem uso; com todas em uso, a da posição <c>visíveis mod 4</c>.</summary>
+    /// <summary>
+    /// A primeira cor da <see cref="GoalColor.Palette"/> sem uso; com todas em uso, a da posição <c>visíveis mod 12</c>.
+    /// Uma cor personalizada em uso não ocupa lugar da paleta.
+    /// </summary>
     internal static GoalColor PickColor(IEnumerable<GoalColor> inUse, int visibleCount)
     {
         var used = inUse.ToHashSet();
-        foreach (var color in Palette)
+        foreach (var color in GoalColor.Palette)
             if (!used.Contains(color))
                 return color;
-        return Palette[visibleCount % Palette.Length];
+        return GoalColor.Palette[visibleCount % GoalColor.Palette.Count];
     }
 
     /// <summary>Marca a ligação como removida no instante dado (a data de edição acompanha).</summary>
