@@ -27,8 +27,8 @@ public sealed partial class TodayTagFilterViewModel : ObservableObject
     [ObservableProperty] public partial bool HasSelection { get; private set; }
 
     /// <summary>
-    /// A vista aberta do Hoje: false, "Em andamento"; true, "Concluídas". O cartão só aparece na vista a que pertence
-    /// (<see cref="TodayGoalViewModel.InCompleted"/>). Os chips e as contagens deles seguem sobre o dia inteiro, para a
+    /// A vista aberta do Hoje: false, "Em andamento"; true, "Concluídas". O cartão só aparece na vista que mostra
+    /// (<see cref="TodayGoalViewModel.ShowsInCompleted"/>). Os chips e as contagens deles seguem sobre o dia inteiro, para a
     /// seleção não se perder ao trocar de vista.
     /// </summary>
     public bool ShowCompleted
@@ -116,12 +116,16 @@ public sealed partial class TodayTagFilterViewModel : ObservableObject
             RevealRequested?.Invoke(this, selected);
     }
 
-    private void Apply()
+    /// <summary>
+    /// Reaplica a vista e a seleção aos cartões. A vista de cada cartão é a que ele mostra
+    /// (<see cref="TodayGoalViewModel.ShowsInCompleted"/>): durante a partida, a de onde está saindo.
+    /// </summary>
+    public void Apply()
     {
         var any = _selected.Count > 0;
         foreach (var goal in _goals)
-            goal.IsShown = goal.InCompleted == ShowCompleted && (!any || goal.Tags.Any(t => _selected.Contains(t.Name)));
-        var inView = _goals.Count(g => g.InCompleted == ShowCompleted);
+            goal.IsShown = goal.ShowsInCompleted == ShowCompleted && (!any || goal.Tags.Any(t => _selected.Contains(t.Name)));
+        var inView = _goals.Count(g => g.ShowsInCompleted == ShowCompleted);
         var shown = _goals.Count(g => g.IsShown);
         IsVisible = Chips.Count > 0;
         HasSelection = any;

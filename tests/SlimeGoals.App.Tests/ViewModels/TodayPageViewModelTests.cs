@@ -495,6 +495,7 @@ public class TodayPageViewModelTests
         var page = await Loaded();
 
         await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        EndDepartures();
         (Card(page, "Mesa").IsMet, Card(page, "Mesa").ProgressText, page.Completed).Should().Be((true, "Feito hoje", 1));
 
         await page.UncompleteCommand.ExecuteAsync(Card(page, "Mesa"));
@@ -846,6 +847,7 @@ public class TodayPageViewModelTests
 
         await page.CompleteCommand.ExecuteAsync(Card(page, "Cama"));
         await page.LoadCommand.ExecutionTask!;
+        EndDepartures();
         page.CompletedLabel.Should().Be("Concluídas");
     }
 
@@ -1793,8 +1795,12 @@ public class TodayPageViewModelTests
         await Create("Água");
         var page = await Loaded();
         await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        EndDepartures();
         return page;
     }
+
+    /// <summary>Deixa terminar as partidas em curso: o cartão passa à outra vista e as contagens mudam.</summary>
+    private void EndDepartures() => _time.Advance(TodayListMotion.Departure);
 
     [Fact]
     public async Task Opens_on_the_in_progress_view_and_lists_only_unmet_goals()
@@ -1858,6 +1864,7 @@ public class TodayPageViewModelTests
         await page.IncrementCommand.ExecuteAsync(Card(page, "Água"));
         await page.IncrementCommand.ExecuteAsync(Card(page, "Água"));
         Card(page, "Água").InCompleted.Should().BeTrue();
+        EndDepartures();
 
         await page.IncrementCommand.ExecuteAsync(Card(page, "Água"));
 
@@ -1876,6 +1883,7 @@ public class TodayPageViewModelTests
         await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
         await page.CompleteCommand.ExecuteAsync(Card(page, "Cama"));
         await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        EndDepartures();
 
         (page.InProgress, page.Completed).Should().Be((2, 2));
         page.Goals.Count(g => !g.InCompleted).Should().Be(page.InProgress);
@@ -1894,11 +1902,13 @@ public class TodayPageViewModelTests
         page.ViewEmptyMessage.Should().BeNull();
 
         await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        EndDepartures();
         (page.ViewEmptyMessage, page.HasViewEmptyMessage).Should().Be(("Tudo feito por hoje.", true));
         page.ShowCompleted = true;
         (page.ViewEmptyMessage is null, page.HasViewEmptyMessage).Should().Be((true, false));
 
         await page.UncompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        EndDepartures();
         (page.ViewEmptyMessage, page.HasViewEmptyMessage).Should().Be(("Nenhuma meta concluída hoje ainda.", true));
         page.ShowCompleted = false;
         page.ViewEmptyMessage.Should().BeNull();
@@ -1912,5 +1922,236 @@ public class TodayPageViewModelTests
         (page.IsEmpty, page.ViewEmptyMessage is null, page.HasViewEmptyMessage).Should().Be((true, true, false));
         page.ShowCompleted = true;
         (page.IsEmpty, page.ViewEmptyMessage is null).Should().Be((true, true));
+    }
+
+    // ---- Partida entre as vistas (spec Concluídas no Hoje §4, "A animação") ----
+
+    private static readonly TimeSpan UntilCollapse = TodayListMotion.BarFill + TodayListMotion.Hold;
+
+    /// <summary>Anota cada vez que um dos quadros começa a pulsar.</summary>
+    private static List<string> RecordPulses(TodayPageViewModel page)
+    {
+        var pulses = new List<string>();
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TodayPageViewModel.IsInProgressTilePulsing) && page.IsInProgressTilePulsing)
+                pulses.Add("▷");
+            if (e.PropertyName == nameof(TodayPageViewModel.IsCompletedTilePulsing) && page.IsCompletedTilePulsing)
+                pulses.Add("✓");
+        };
+        return pulses;
+    }
+
+    [Fact]
+    public async Task Met_goal_stays_in_progress_until_the_departure_ends()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        await Create("Água");
+        var page = await Loaded();
+
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        var mesa = Card(page, "Mesa");
+        (mesa.IsShown, mesa.IsLeaving, mesa.IsCollapsing).Should().Be((true, true, false));
+        (page.InProgress, page.Completed, page.ViewEmptyMessage).Should().Be((2, 0, null));
+
+        _time.Advance(UntilCollapse);
+        (mesa.IsShown, mesa.IsLeaving, mesa.IsCollapsing).Should().Be((true, true, true));
+        page.IsCompletedTilePulsing.Should().BeFalse();
+
+        _time.Advance(TodayListMotion.Collapse);
+        (mesa.IsShown, mesa.IsLeaving, mesa.IsCollapsing).Should().Be((false, false, false));
+        (page.InProgress, page.Completed).Should().Be((1, 1));
+        (page.IsCompletedTilePulsing, page.IsInProgressTilePulsing).Should().Be((true, false));
+
+        _time.Advance(TodayListMotion.Pulse);
+        page.IsCompletedTilePulsing.Should().BeFalse();
+        page.ShowCompleted = true;
+        page.Goals.Where(g => g.IsShown).Select(g => g.Title).Should().Equal("Mesa");
+    }
+
+    [Fact]
+    public async Task Undo_in_completed_leaves_to_in_progress()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        page.ShowCompleted = true;
+        var pulses = RecordPulses(page);
+
+        await page.UncompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        var mesa = Card(page, "Mesa");
+        (mesa.IsShown, mesa.IsLeaving, mesa.IsCollapsing).Should().Be((true, true, false));
+        (page.InProgress, page.Completed, page.ViewEmptyMessage).Should().Be((0, 1, null));
+
+        _time.Advance(UntilCollapse);
+        mesa.IsCollapsing.Should().BeTrue();
+
+        _time.Advance(TodayListMotion.Collapse);
+        (mesa.IsShown, mesa.IsLeaving).Should().Be((false, false));
+        (page.InProgress, page.Completed).Should().Be((1, 0));
+        page.ViewEmptyMessage.Should().Be("Nenhuma meta concluída hoje ainda.");
+        pulses.Should().Equal("▷");
+        page.IsInProgressTilePulsing.Should().BeTrue();
+        _time.Advance(TodayListMotion.Pulse);
+        page.IsInProgressTilePulsing.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Reload_during_departure_keeps_the_phase()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        var before = Card(page, "Mesa");
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+
+        _changes.NotifyChanged();
+        await page.LoadCommand.ExecutionTask!;
+        var reloaded = Card(page, "Mesa");
+        reloaded.Should().NotBeSameAs(before);
+        (reloaded.IsShown, reloaded.IsLeaving, reloaded.IsCollapsing).Should().Be((true, true, false));
+        (page.InProgress, page.Completed).Should().Be((1, 0));
+
+        _time.Advance(UntilCollapse - TimeSpan.FromMilliseconds(100));
+        _changes.NotifyChanged();
+        await page.LoadCommand.ExecutionTask!;
+        var collapsing = Card(page, "Mesa");
+        (collapsing.IsShown, collapsing.IsLeaving, collapsing.IsCollapsing).Should().Be((true, true, true));
+
+        _time.Advance(TodayListMotion.Collapse);
+        (collapsing.IsShown, collapsing.IsLeaving, collapsing.IsCollapsing).Should().Be((false, false, false));
+        (page.InProgress, page.Completed, page.IsCompletedTilePulsing).Should().Be((0, 1, true));
+    }
+
+    [Fact]
+    public async Task Quick_undo_cancels_the_departure()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        var pulses = RecordPulses(page);
+
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        await page.UncompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+
+        var mesa = Card(page, "Mesa");
+        (mesa.IsShown, mesa.IsLeaving, mesa.IsCollapsing, mesa.IsEntering).Should().Be((true, false, false, false));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        (mesa.IsShown, mesa.IsLeaving, page.InProgress, page.Completed).Should().Be((true, false, 1, 0));
+        pulses.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Two_goals_depart_independently()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        await Create("Cama", Measure.Completion, 1);
+        var page = await Loaded();
+
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        _time.Advance(TimeSpan.FromMilliseconds(200));
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Cama"));
+        (Card(page, "Mesa").IsLeaving, Card(page, "Cama").IsLeaving).Should().Be((true, true));
+
+        _time.Advance(TodayListMotion.Departure - TimeSpan.FromMilliseconds(200));
+        var (mesa, cama) = (Card(page, "Mesa"), Card(page, "Cama"));
+        (mesa.IsShown, mesa.IsLeaving).Should().Be((false, false));
+        (cama.IsShown, cama.IsLeaving, cama.IsCollapsing).Should().Be((true, true, true));
+        (page.InProgress, page.Completed).Should().Be((1, 1));
+
+        _time.Advance(TimeSpan.FromMilliseconds(200));
+        (cama.IsShown, cama.IsLeaving).Should().Be((false, false));
+        (page.InProgress, page.Completed, page.ViewEmptyMessage).Should().Be((0, 2, "Tudo feito por hoje."));
+    }
+
+    [Fact]
+    public async Task Switching_views_or_leaving_the_page_ends_departures()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        await Create("Água");
+        var page = await Loaded();
+        var pulses = RecordPulses(page);
+
+        await page.CompleteCommand.ExecuteAsync(Card(page, "Mesa"));
+        page.ShowCompleted = true;
+        var mesa = Card(page, "Mesa");
+        (mesa.IsShown, mesa.IsLeaving, mesa.IsCollapsing).Should().Be((true, false, false));
+        (page.InProgress, page.Completed).Should().Be((1, 1));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        (mesa.IsShown, mesa.IsLeaving).Should().Be((true, false));
+
+        await page.UncompleteCommand.ExecuteAsync(mesa);
+        Card(page, "Mesa").IsLeaving.Should().BeTrue();
+        page.Deactivate();
+        mesa = Card(page, "Mesa");
+        (mesa.IsShown, mesa.IsLeaving, mesa.IsCollapsing).Should().Be((false, false, false));
+        (page.InProgress, page.Completed).Should().Be((2, 0));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        (mesa.IsShown, mesa.IsLeaving).Should().Be((false, false));
+        pulses.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Stopping_the_timer_of_a_met_goal_departs_it()
+    {
+        await Create("Estudar", Measure.Duration, 60, unit: null);
+        var page = await Loaded();
+        await page.StartTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        _time.Advance(TimeSpan.FromMinutes(2));
+
+        await page.StopTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        (Card(page, "Estudar").IsShown, Card(page, "Estudar").IsLeaving).Should().Be((true, false));
+
+        await page.RegisterTimerCommand.ExecuteAsync(Card(page, "Estudar"));
+        var study = Card(page, "Estudar");
+        (study.IsMet, study.IsShown, study.IsLeaving, page.InProgress).Should().Be((true, true, true, 1));
+
+        _time.Advance(TodayListMotion.Departure);
+        (study.IsShown, study.IsLeaving, page.Completed, page.IsCompletedTilePulsing).Should().Be((false, false, 1, true));
+    }
+
+    [Fact]
+    public async Task Goal_arriving_in_the_open_view_enters_and_pulses_its_tile()
+    {
+        var mesa = await Create("Mesa", Measure.Completion, 1);
+        await CheckinService.AdjustAsync(mesa.Id, 1);
+        var page = await Loaded();
+        Card(page, "Mesa").IsShown.Should().BeFalse();
+
+        // Desfeita de fora da tela (outro aparelho, notificação): a meta chega a "Em andamento", que está aberta.
+        await CheckinService.AdjustAsync(mesa.Id, -1);
+        _changes.NotifyChanged();
+        await page.LoadCommand.ExecutionTask!;
+
+        var card = Card(page, "Mesa");
+        (card.IsShown, card.IsEntering, card.IsLeaving, page.IsInProgressTilePulsing).Should().Be((true, true, false, true));
+        (page.InProgress, page.Completed).Should().Be((1, 0));
+        _time.Advance(TodayListMotion.Collapse);
+        card.IsEntering.Should().BeFalse();
+        _time.Advance(TodayListMotion.Pulse - TodayListMotion.Collapse);
+        page.IsInProgressTilePulsing.Should().BeFalse();
+
+        // Uma recarga depois não repete a entrada.
+        _changes.NotifyChanged();
+        await page.LoadCommand.ExecutionTask!;
+        Card(page, "Mesa").IsEntering.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Goal_hidden_by_the_tag_filter_changes_view_without_departure()
+    {
+        await CreateTagged("A", "x");
+        await CreateTagged("B", "y");
+        var page = await Loaded();
+        var pulses = RecordPulses(page);
+        page.Filter.ToggleCommand.Execute(page.Filter.Chips.Single(c => c.Name == "x"));
+
+        await page.CompleteCommand.ExecuteAsync(Card(page, "B"));
+
+        var b = Card(page, "B");
+        (b.IsShown, b.IsLeaving, page.InProgress, page.Completed).Should().Be((false, false, 1, 1));
+        _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
+        pulses.Should().BeEmpty();
     }
 }
