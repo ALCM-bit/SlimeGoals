@@ -408,6 +408,25 @@
       <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="HorizontalAlignment" Value="Center" />
     </Style>
+    <!-- Só o celular encolhe o conteúdo do bloco (DownOnly: só quando não cabe, p. ex. três dígitos a 320 px; no mais
+         fica no tamanho do desktop). Fora do celular o modelo é o ContentPresenter puro: um Viewbox ali deslocava o
+         desenho em 1 px por causa do arredondamento -->
+    <Style Selector="ContentControl.stat-fit">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Viewbox Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <ContentPresenter Content="{TemplateBinding Content}" />
+          </Viewbox>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="DockPanel.top ContentControl.stat-fit, DockPanel.side ContentControl.stat-fit">
+      <Setter Property="Template">
+        <ControlTemplate>
+          <ContentPresenter Content="{TemplateBinding Content}" />
+        </ControlTemplate>
+      </Setter>
+    </Style>
     <Style Selector="Border.stat-icon">
       <Setter Property="Width" Value="34" />
       <Setter Property="Height" Value="34" />
@@ -683,10 +702,11 @@
             </Grid>
           </Border>
 
-          <!-- Ícone e número, no celular e no desktop; o nome fica na dica e no leitor de tela (decisão 24) -->
+          <!-- Ícone e número, no celular e no desktop; o nome fica na dica e no leitor de tela (decisão 24).
+               O estilo stat-fit encolhe o conteúdo só no celular, e só quando não cabe -->
           <UniformGrid Classes="tiles">
             <Border Classes="stat">
-              <Panel>
+              <ContentControl Classes="stat-fit">
                 <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent"
                       ToolTip.Tip="Em andamento" AutomationProperties.Name="Em andamento">
                   <Border Classes="stat-icon progress">
@@ -699,10 +719,10 @@
                   </Border>
                   <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding InProgress}" VerticalAlignment="Center" />
                 </Grid>
-              </Panel>
+              </ContentControl>
             </Border>
             <Border Classes="stat">
-              <Panel>
+              <ContentControl Classes="stat-fit">
                 <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent"
                       ToolTip.Tip="{Binding CompletedLabel}" AutomationProperties.Name="{Binding CompletedLabel}">
                   <Border Classes="stat-icon done">
@@ -715,10 +735,10 @@
                   </Border>
                   <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding Completed}" VerticalAlignment="Center" />
                 </Grid>
-              </Panel>
+              </ContentControl>
             </Border>
             <Border Classes="stat streak">
-              <Panel>
+              <ContentControl Classes="stat-fit">
                 <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent"
                       ToolTip.Tip="{Binding StreakTip}" AutomationProperties.Name="{Binding StreakTip}">
                   <Border Classes="stat-icon streak">
@@ -731,7 +751,7 @@
                   </Border>
                   <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding StreakValue}" VerticalAlignment="Center" />
                 </Grid>
-              </Panel>
+              </ContentControl>
             </Border>
           </UniformGrid>
 

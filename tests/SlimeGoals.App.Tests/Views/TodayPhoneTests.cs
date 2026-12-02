@@ -65,19 +65,44 @@ public sealed class TodayPhoneTests
         return true;
     }, TestContext.Current.CancellationToken);
 
+    [Theory]
+    [InlineData(320)]
+    [InlineData(360)]
+    public Task Phone_tiles_fit_and_center_three_digit_counts(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        // 100 metas em andamento: três dígitos no primeiro bloco (uma sequência de 100 dias tem a mesma largura).
+        var (_, view, page) = await TodayViewHarness.Show(width, async c =>
+        {
+            for (var i = 0; i < 100; i++)
+            {
+                var open = await c.GoalService.CreateAsync(NewDraft($"Andamento {i}"), TestContext.Current.CancellationToken);
+                await c.CheckinService.AdjustAsync(open.Id, 1, ct: TestContext.Current.CancellationToken);
+            }
+        });
+        page.InProgress.Should().BeGreaterThanOrEqualTo(100);
+        var tiles = view.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("stat") && b.IsEffectivelyVisible).ToList();
+        foreach (var tile in tiles)
+            ContentShouldBeCentered(tile);
+        return true;
+    }, TestContext.Current.CancellationToken);
+
     private static GoalDraft NewDraft(string name) =>
         new(name, Recurrence.Daily, 3, "book", GoalColor.Purple, 120, new TimeOnly(9, 0), new TimeOnly(18, 0),
             WeekDays.Weekdays, null, null);
 
-    // O ícone e o número (a grade stat-wide) cabem na área útil do bloco, sem corte, e ficam centrados nela.
+    // O ícone e o número (a grade stat-wide, já com a escala do Viewbox) cabem na área útil do bloco, sem corte, e
+    // ficam centrados nela.
     private static void ContentShouldBeCentered(Border tile)
     {
         var grid = tile.GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("stat-wide"));
-        var inner = tile.Bounds.Width - tile.Padding.Left - tile.Padding.Right - tile.BorderThickness.Left - tile.BorderThickness.Right;
-        grid.DesiredSize.Width.Should().BeLessThanOrEqualTo(inner, "o conteúdo não pode ser cortado");
-        grid.Bounds.Width.Should().BeApproximately(grid.DesiredSize.Width, 0.5);
-        var left = grid.TranslatePoint(default, tile)!.Value.X;
-        var right = tile.Bounds.Width - left - grid.Bounds.Width;
-        left.Should().BeApproximately(right, 1, "o conteúdo fica centrado no bloco");
+        // Os filhos (colunas Auto) mostram a extensão real do conteúdo mesmo quando a grade é cortada.
+        var rect = grid.GetVisualChildren().OfType<Control>()
+            .Select(c => new Rect(c.Bounds.Size).TransformToAABB(c.TransformToVisual(tile)!.Value))
+            .Aggregate((a, b) => a.Union(b));
+        var left = tile.Padding.Left + tile.BorderThickness.Left;
+        var right = tile.Bounds.Width - tile.Padding.Right - tile.BorderThickness.Right;
+        rect.Left.Should().BeGreaterThanOrEqualTo(left - 0.5, "o conteúdo não pode ser cortado");
+        rect.Right.Should().BeLessThanOrEqualTo(right + 0.5, "o conteúdo não pode ser cortado");
+        (rect.Left - left).Should().BeApproximately(right - rect.Right, 1, "o conteúdo fica centrado no bloco");
     }
 }
