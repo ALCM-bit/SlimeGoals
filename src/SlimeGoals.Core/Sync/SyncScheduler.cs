@@ -142,22 +142,41 @@ public sealed class SyncScheduler : IDisposable
         var reported = false;
         while (true)
         {
-            CancellationToken token;
+            CancellationToken token = default;
+            var stoppedBetween = false;
             lock (_lock)
             {
-                if (!_started || _cycleRunning)
-                    return;
-                _cycleRunning = true;
-                _isRunning = true;
-                _rerunDelay = null;
-                _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
-                _cts = new CancellationTokenSource();
-                token = _cts.Token;
+                if (!reported)
+                {
+                    if (!_started || _cycleRunning)
+                        return;
+                    _cycleRunning = true;
+                }
+                else if (!_started)
+                {
+                    // Stop() chegou entre duas rodadas encadeadas: a sequência já avisou o começo, então avisa o fim
+                    _cycleRunning = false;
+                    _isRunning = false;
+                    stoppedBetween = true;
+                }
+                if (!stoppedBetween)
+                {
+                    _isRunning = true;
+                    _rerunDelay = null;
+                    _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                    _cts = new CancellationTokenSource();
+                    token = _cts.Token;
+                }
+            }
+            if (stoppedBetween)
+            {
+                Raise(new SyncRunning(false, null));
+                return;
             }
             if (!reported)
             {
                 reported = true;
-                RunningChanged?.Invoke(this, new SyncRunning(true, null));
+                Raise(new SyncRunning(true, null));
             }
 
             SyncCycleResult? result;
@@ -179,9 +198,9 @@ public sealed class SyncScheduler : IDisposable
             {
                 _cts?.Dispose();
                 _cts = null;
-                _cycleRunning = false;
                 if (!_started)
                 {
+                    _cycleRunning = false;
                     _isRunning = false;
                     result = null;
                 }
@@ -190,16 +209,36 @@ public sealed class SyncScheduler : IDisposable
                     var next = NextWait(result);
                     if (_rerunDelay is { } rerun)
                     {
+                        // _cycleRunning continua ligado: nada (temporizador, RequestNow) entra entre as rodadas
                         if (rerun == TimeSpan.Zero)
                             continue;
                         next = rerun < next ? rerun : next;
                     }
-                    _timer.Change(next, Timeout.InfiniteTimeSpan);
+                    _cycleRunning = false;
                     _isRunning = false;
+                    _timer.Change(next, Timeout.InfiniteTimeSpan);
                 }
             }
-            RunningChanged?.Invoke(this, new SyncRunning(false, result));
+            Raise(new SyncRunning(false, result));
             return;
+        }
+    }
+
+    /// <summary>Um assinante que lança não derruba o agendador nem os outros assinantes.</summary>
+    private void Raise(SyncRunning running)
+    {
+        if (RunningChanged is not { } handlers)
+            return;
+        foreach (var handler in handlers.GetInvocationList().Cast<EventHandler<SyncRunning>>())
+        {
+            try
+            {
+                handler(this, running);
+            }
+            catch (Exception e)
+            {
+                Trace.TraceError($"Assinante do agendador falhou: {SyncErrorText.ForTrace(e)}");
+            }
         }
     }
 

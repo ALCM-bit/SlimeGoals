@@ -300,7 +300,7 @@ public class SyncSchedulerTests
         scheduler.Stop();
         gate.SetCanceled(seen);
 
-        events.Last().Should().Be(new SyncRunning(false, null));
+        events.Should().Equal(new SyncRunning(true, null), new SyncRunning(false, null));
         scheduler.IsRunning.Should().BeFalse();
     }
 
@@ -315,6 +315,38 @@ public class SyncSchedulerTests
         events.Should().Equal(
             new SyncRunning(true, null), new SyncRunning(false, SyncCycleResult.Done),
             new SyncRunning(true, null), new SyncRunning(false, SyncCycleResult.Done));
+    }
+
+    [Fact]
+    public void Stop_between_chained_rounds_reports_the_end_once()
+    {
+        var gate = new TaskCompletionSource<SyncCycleResult>();
+        _override = _ => gate.Task;
+        using var scheduler = Create();
+        var events = Record(scheduler);
+        scheduler.Start();
+        scheduler.RequestNow();
+        scheduler.Stop();
+        gate.SetResult(SyncCycleResult.Done);
+
+        _runs.Should().Be(1);
+        events.Should().Equal(new SyncRunning(true, null), new SyncRunning(false, null));
+        scheduler.IsRunning.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Throwing_subscriber_does_not_stop_the_cycle()
+    {
+        using var trace = new TraceCapture();
+        using var scheduler = Create();
+        scheduler.RunningChanged += (_, _) => throw new InvalidOperationException("boom");
+        var events = Record(scheduler);
+        scheduler.Start();
+        _runs.Should().Be(1);
+        events.Should().HaveCount(2);
+
+        scheduler.RequestNow();
+        _runs.Should().Be(2);
     }
 
     private static List<SyncRunning> Record(SyncScheduler scheduler)
