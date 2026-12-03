@@ -404,7 +404,9 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         }
         finally
         {
-            HasLoaded = true;
+            // Leitura substituída por outra mais nova não conta: a página ainda não tem a resposta final.
+            if (version == _loadVersion)
+                HasLoaded = true;
             OnPropertyChanged(nameof(IsEmpty));
         }
         // Por último: o aviso é só um complemento e não atrasa os cartões das metas.

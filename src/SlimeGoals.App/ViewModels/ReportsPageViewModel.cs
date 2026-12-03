@@ -188,7 +188,9 @@ public sealed partial class ReportsPageViewModel(ReportService reports, TimeProv
         }
         finally
         {
-            HasLoaded = true;
+            // Leitura substituída por outra mais nova não conta: a página ainda não tem a resposta final.
+            if (version == _loadVersion)
+                HasLoaded = true;
             OnPropertyChanged(nameof(IsEmpty));
         }
     }

@@ -1,3 +1,4 @@
+using SlimeGoals.App.Tests.Support;
 using Microsoft.Extensions.Time.Testing;
 using SlimeGoals.App.Hosting;
 using SlimeGoals.App.ViewModels;
@@ -450,5 +451,31 @@ public class GoalsPageViewModelTests
 
         _vm.HasLoaded.Should().BeTrue();
         _vm.IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Superseded_first_load_does_not_mark_the_page_as_loaded()
+    {
+        var gated = new GatedGoalRepository(_repo);
+        var page = new GoalsPageViewModel(new GoalService(gated, _checkins, new InMemoryTimerRepository(), _time, tags: _tagRepo),
+            _time, _tags, new PageNavigator(), _changes);
+        var first = new TaskCompletionSource();
+        var second = new TaskCompletionSource();
+        gated.ListGates.Enqueue(first);
+        gated.ListGates.Enqueue(second);
+
+        var older = page.LoadCommand.ExecuteAsync(null);
+        var newer = page.LoadCommand.ExecuteAsync(null);
+        first.SetResult();
+        await older;
+
+        page.HasLoaded.Should().BeFalse();
+        page.IsEmpty.Should().BeFalse();
+
+        second.SetResult();
+        await newer;
+
+        page.HasLoaded.Should().BeTrue();
+        page.IsEmpty.Should().BeTrue();
     }
 }
