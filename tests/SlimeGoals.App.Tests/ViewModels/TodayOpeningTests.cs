@@ -12,7 +12,10 @@ using SlimeGoals.Testing;
 
 namespace SlimeGoals.App.Tests.ViewModels;
 
-/// <summary>A primeira exibição do Hoje: o esqueleto e a espera do ciclo da abertura (spec Abertura e sincronização §4).</summary>
+/// <summary>
+/// A primeira exibição do Hoje (o esqueleto e a espera do ciclo da abertura), a faixa na volta ao app e o aviso de falha
+/// (spec Abertura e sincronização §4).
+/// </summary>
 public class TodayOpeningTests
 {
     // Quarta, 04/11/2026 12:00 em São Paulo (UTC-3).
@@ -290,5 +293,283 @@ public class TodayOpeningTests
         page.Deactivate();
 
         (page.IsSkeleton, skeleton.Count).Should().Be((false, 0));
+    }
+
+    /// <summary>Cada valor que a faixa assume a partir de agora.</summary>
+    private static List<TodaySyncBanner> Banners(TodayPageViewModel page)
+    {
+        var seen = new List<TodaySyncBanner>();
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TodayPageViewModel.SyncBanner))
+                seen.Add(page.SyncBanner);
+        };
+        return seen;
+    }
+
+    /// <summary>Na volta ao app, um ciclo que passa do limiar: a faixa "Sincronizando…" na tela.</summary>
+    private async Task<TodayPageViewModel> Syncing()
+    {
+        var page = await Ready();
+        page.AppReturned();
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TodaySyncTiming.ReturnThreshold);
+        page.SyncBanner.Should().Be(TodaySyncBanner.Syncing);
+        return page;
+    }
+
+    [Fact]
+    public Task Background_cycle_shows_no_banner() => BackgroundCycleShowsNoBanner(SyncCycleResult.Done);
+
+    [Fact]
+    public Task Background_failure_shows_no_banner() => BackgroundCycleShowsNoBanner(SyncCycleResult.Failed);
+
+    private async Task BackgroundCycleShowsNoBanner(SyncCycleResult result)
+    {
+        var page = await Ready();
+        var banners = Banners(page);
+
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TimeSpan.FromSeconds(10));
+        _account.RaiseActivity(SyncActivity.Idle, result);
+        _time.Advance(TodaySyncTiming.FailureNotice);
+
+        (page.SyncBanner, banners.Count).Should().Be((TodaySyncBanner.Hidden, 0));
+    }
+
+    [Fact]
+    public async Task Return_with_short_cycle_shows_no_banner()
+    {
+        var page = await Ready();
+        var banners = Banners(page);
+
+        page.AppReturned();
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TimeSpan.FromMilliseconds(400));
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Done);
+        _time.Advance(TodaySyncTiming.ReturnThreshold);
+
+        (page.SyncBanner, banners.Count).Should().Be((TodaySyncBanner.Hidden, 0));
+    }
+
+    [Fact]
+    public async Task Return_with_long_cycle_shows_banner_after_half_a_second()
+    {
+        var page = await Ready();
+
+        page.AppReturned();
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TimeSpan.FromMilliseconds(400));
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+        _time.Advance(TimeSpan.FromMilliseconds(100));
+        page.SyncBanner.Should().Be(TodaySyncBanner.Syncing);
+
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Done);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Return_during_a_long_running_cycle_shows_banner_at_once()
+    {
+        var page = await Ready();
+
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        page.AppReturned();
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Syncing, "o limiar conta do começo do ciclo, não da volta");
+    }
+
+    [Fact]
+    public async Task Return_during_a_cycle_that_just_started_waits_for_the_rest_of_the_threshold()
+    {
+        var page = await Ready();
+
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        page.AppReturned();
+        _time.Advance(TimeSpan.FromMilliseconds(199));
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Syncing);
+    }
+
+    [Fact]
+    public async Task Cycle_starting_after_the_return_window_is_a_background_one()
+    {
+        var page = await Ready();
+
+        page.AppReturned();
+        _time.Advance(TodaySyncTiming.ReturnWindow);
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TimeSpan.FromSeconds(5));
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Fast_failure_after_return_shows_notice()
+    {
+        var page = await Ready();
+
+        page.AppReturned();
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TimeSpan.FromMilliseconds(200));
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        (page.SyncBanner, page.SyncBannerText).Should().Be((TodaySyncBanner.Failed, "Não deu para sincronizar agora"));
+
+        _time.Advance(TodaySyncTiming.FailureNotice - TimeSpan.FromMilliseconds(1));
+        page.SyncBanner.Should().Be(TodaySyncBanner.Failed);
+        _time.Advance(TimeSpan.FromMilliseconds(1));
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Failure_just_before_return_shows_notice()
+    {
+        var page = await Ready();
+
+        _account.RaiseActivity(SyncActivity.Running);
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        _time.Advance(TimeSpan.FromSeconds(1));
+        page.AppReturned();
+        page.SyncBanner.Should().Be(TodaySyncBanner.Failed, "no Android a volta chega ~1 s depois do SyncNow");
+
+        _time.Advance(TodaySyncTiming.FailureNotice);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Old_failure_before_return_shows_no_notice()
+    {
+        var page = await Ready();
+
+        _account.RaiseActivity(SyncActivity.Running);
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        _time.Advance(TodaySyncTiming.ReturnWindow);
+        page.AppReturned();
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Opening_fast_failure_shows_notice()
+    {
+        _account.Activity = SyncActivity.Running;
+        var page = NewPage(_account);
+        await page.LoadCommand.ExecuteAsync(null);
+        page.Shown();
+
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        await WaitUntilAsync(() => !page.IsSkeleton);
+        page.SyncBanner.Should().Be(TodaySyncBanner.Failed);
+
+        _time.Advance(TodaySyncTiming.FailureNotice);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Opening_failure_after_the_limit_shows_notice()
+    {
+        _account.Activity = SyncActivity.Running;
+        var page = NewPage(_account);
+        await page.LoadCommand.ExecuteAsync(null);
+        page.Shown();
+        _time.Advance(TodaySyncTiming.OpeningLimit);
+
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        page.SyncBanner.Should().Be(TodaySyncBanner.Failed);
+        _time.Advance(TodaySyncTiming.FailureNotice);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task New_cycle_during_notice_cancels_its_timer()
+    {
+        var page = await Ready();
+        page.AppReturned();
+        _account.RaiseActivity(SyncActivity.Running);
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        // A falha já saiu da janela da volta, mas o aviso ainda está na tela.
+        _time.Advance(TodaySyncTiming.ReturnWindow + TimeSpan.FromSeconds(1));
+        page.SyncBanner.Should().Be(TodaySyncBanner.Failed);
+
+        page.AppReturned();
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TodaySyncTiming.ReturnThreshold);
+        page.SyncBanner.Should().Be(TodaySyncBanner.Syncing);
+        _time.Advance(TodaySyncTiming.FailureNotice);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Syncing);
+    }
+
+    [Fact]
+    public async Task Background_cycle_during_notice_lets_it_end()
+    {
+        var page = await Ready();
+        page.AppReturned();
+        _account.RaiseActivity(SyncActivity.Running);
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        page.SyncBanner.Should().Be(TodaySyncBanner.Failed);
+
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TodaySyncTiming.FailureNotice);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden, "um aviso de falha nunca fica preso na tela");
+    }
+
+    [Fact]
+    public async Task Stop_during_banner_hides_without_notice()
+    {
+        var page = await Syncing();
+
+        _account.RaiseActivity(SyncActivity.Idle);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Unauthorized_hides_banner()
+    {
+        var page = await Syncing();
+
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Unauthorized);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden, "o aviso de conta do Hoje (SyncWarning) assume");
+    }
+
+    [Theory]
+    [InlineData(SyncCycleResult.Done)]
+    [InlineData(SyncCycleResult.Incomplete)]
+    [InlineData(SyncCycleResult.Disabled)]
+    [InlineData(SyncCycleResult.Paused)]
+    [InlineData(SyncCycleResult.Skipped)]
+    public async Task Other_endings_hide_banner_without_notice(SyncCycleResult result)
+    {
+        var page = await Syncing();
+
+        _account.RaiseActivity(SyncActivity.Idle, result);
+
+        page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Return_while_skeleton_does_nothing()
+    {
+        var page = NewPage(_account);
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.AppReturned();
+        _account.RaiseActivity(SyncActivity.Running);
+        _time.Advance(TimeSpan.FromSeconds(1));
+
+        (page.IsSkeleton, page.SyncBanner).Should().Be((true, TodaySyncBanner.Hidden));
     }
 }

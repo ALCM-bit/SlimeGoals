@@ -83,11 +83,24 @@ public class ShellViewModelTests
         (today.Resumed, time.Resumed).Should().Be((0, 1));
     }
 
+    [Fact]
+    public void AppReturned_reaches_only_the_current_page()
+    {
+        var (today, time) = (new ResumeCounter("Hoje"), new ResumeCounter("Tempo"));
+        var shell = new ShellViewModel(new PageViewModel[] { today, time }) { CurrentPage = time };
+
+        shell.AppReturned();
+
+        (today.Returned, time.Returned, time.Resumed).Should().Be((0, 1, 0));
+    }
+
     private sealed class ResumeCounter(string title) : PageViewModel
     {
         public override string Title => title;
         public int Resumed { get; private set; }
+        public int Returned { get; private set; }
         public override void Resume() => Resumed++;
+        public override void AppReturned() => Returned++;
     }
 
     [Fact]

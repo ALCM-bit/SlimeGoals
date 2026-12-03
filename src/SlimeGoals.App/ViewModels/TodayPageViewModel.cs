@@ -254,9 +254,18 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private bool _shown;
     // O esqueleto segura a tela pelo ciclo da abertura, até ele terminar (e os dados serem relidos) ou o limite vencer.
     private bool _openingWait;
-    // A sequência de ciclos em curso é a da abertura: o fim dela decide a faixa. Ciclos de fundo não mexem nela.
+    // A sequência de ciclos em curso é a da abertura ou a da volta ao app: o fim dela decide a faixa. Ciclos de fundo
+    // não mexem nela.
     private bool _followingSequence;
     private Countdown? _openingLimit;
+    // Um dono por temporizador da faixa: o limiar da volta ao app e o tempo do aviso de falha.
+    private Countdown? _returnThreshold;
+    private Countdown? _failureNotice;
+    // O começo da sequência em curso e o fim da última (instante e resultado), para medir a volta ao app.
+    private DateTimeOffset? _sequenceStart;
+    private (DateTimeOffset At, SyncCycleResult? Result)? _lastEnd;
+    // Até quando uma sequência que comece é a da volta ao app; nulo fora da janela da volta.
+    private DateTimeOffset? _returnDeadline;
     // A última leitura que terminou sem ser substituída, e a primeira que vale para tirar o esqueleto: depois do ciclo
     // da abertura, só uma leitura começada depois dele mostra os dados (nunca os de antes).
     private int _completedVersion;
@@ -287,20 +296,76 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         _openingLimit = null;
         _openingWait = false;
         if (account is { Activity: not SyncActivity.Idle })
-            SyncBanner = TodaySyncBanner.Syncing;
+            ShowBanner(TodaySyncBanner.Syncing);
         LeaveSkeleton();
     }
 
-    /// <summary>A conta mudou de atividade (já na thread da interface). Só o fim da sequência acompanhada interessa.</summary>
+    /// <summary>
+    /// O app voltou de verdade (spec Abertura e sincronização §4, "Voltar ao app"). Com um ciclo rodando, ele é o da volta;
+    /// sem ciclo, uma falha que acabou de acontecer vira o aviso, e senão a sequência que começar em
+    /// <see cref="TodaySyncTiming.ReturnWindow"/> é a da volta. No esqueleto, a abertura ainda cuida da faixa.
+    /// </summary>
+    public override void AppReturned()
+    {
+        if (IsSkeleton || account is null)
+            return;
+        _returnDeadline = null;
+        var now = time.GetUtcNow();
+        if (account.Activity == SyncActivity.Running)
+            FollowReturn(now - (_sequenceStart ?? now));
+        else if (_lastEnd is { Result: SyncCycleResult.Failed } end && now - end.At < TodaySyncTiming.ReturnWindow)
+            ShowBanner(TodaySyncBanner.Failed);
+        else
+            _returnDeadline = now + TodaySyncTiming.ReturnWindow;
+    }
+
+    /// <summary>
+    /// A sequência em curso passa a ser a da volta: a faixa aparece quando ela passar de
+    /// <see cref="TodaySyncTiming.ReturnThreshold"/>, contado do começo dela. O aviso de falha na tela não some mais pelo
+    /// tempo: a faixa segue o fim desta sequência.
+    /// </summary>
+    private void FollowReturn(TimeSpan elapsed)
+    {
+        _followingSequence = true;
+        _failureNotice?.Stop();
+        if (elapsed >= TodaySyncTiming.ReturnThreshold)
+            ShowBanner(TodaySyncBanner.Syncing);
+        else
+            (_returnThreshold ??= NewCountdown(ReturnThresholdReached)).Start(TodaySyncTiming.ReturnThreshold - elapsed);
+    }
+
+    private void ReturnThresholdReached()
+    {
+        if (_followingSequence && account is { Activity: SyncActivity.Running })
+            ShowBanner(TodaySyncBanner.Syncing);
+    }
+
+    /// <summary>A conta mudou de atividade (já na thread da interface): mede as sequências e acompanha a da abertura ou da volta.</summary>
     private void OnActivityChanged(SyncActivityChange change)
     {
-        if (change.Activity != SyncActivity.Idle || !_followingSequence)
+        var now = time.GetUtcNow();
+        if (change.Activity == SyncActivity.Running)
+        {
+            _sequenceStart ??= now;
+            if (!_followingSequence && now < _returnDeadline)
+            {
+                _returnDeadline = null;
+                FollowReturn(TimeSpan.Zero);
+            }
+            return;
+        }
+        if (change.Activity != SyncActivity.Idle)
+            return;
+        _sequenceStart = null;
+        _lastEnd = (now, change.Result);
+        if (!_followingSequence)
             return;
         _followingSequence = false;
+        _returnThreshold?.Stop();
         if (_openingWait)
             _ = EndOpeningWaitAsync(change.Result);
         else
-            SyncBanner = BannerAfter(change.Result);
+            ShowBanner(BannerAfter(change.Result));
     }
 
     /// <summary>O ciclo da abertura terminou dentro do limite: relê o banco e só então mostra os dados, já os do ciclo.</summary>
@@ -319,13 +384,26 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             // Releitura cancelada: ela já conta como terminada, e o esqueleto sai abaixo, sem prender a tela.
         }
         _openingWait = false;
-        SyncBanner = BannerAfter(result);
+        ShowBanner(BannerAfter(result));
         LeaveSkeleton();
     }
 
     /// <summary>O fim da sequência acompanhada: o aviso, se ela falhou; senão, a faixa some.</summary>
     private static TodaySyncBanner BannerAfter(SyncCycleResult? result) =>
         result == SyncCycleResult.Failed ? TodaySyncBanner.Failed : TodaySyncBanner.Hidden;
+
+    /// <summary>
+    /// Troca a faixa. O aviso de falha some sozinho depois de <see cref="TodaySyncTiming.FailureNotice"/>; qualquer outra
+    /// faixa cancela esse tempo, para ele não esconder o que veio depois.
+    /// </summary>
+    private void ShowBanner(TodaySyncBanner banner)
+    {
+        SyncBanner = banner;
+        if (banner == TodaySyncBanner.Failed)
+            (_failureNotice ??= NewCountdown(() => SyncBanner = TodaySyncBanner.Hidden)).Start(TodaySyncTiming.FailureNotice);
+        else
+            _failureNotice?.Stop();
+    }
 
     private void LeaveSkeleton()
     {
