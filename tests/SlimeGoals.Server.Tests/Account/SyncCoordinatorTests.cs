@@ -169,6 +169,28 @@ public sealed class SyncCoordinatorTests(PostgresFixture postgres) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Activity_events_are_raised_outside_the_gate()
+    {
+        var a = NewDevice();
+        await SignUpAsync(a);
+        await WaitUntilAsync(a.Account, s => s.LastSyncAt is not null);
+        await a.Account.StopAsync();
+        await a.ReplaceAccountAsync();
+        var account = a.Account;
+        var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        account.ActivityChanged += (_, change) =>
+        {
+            // Bloqueia de propósito: com o portão na mão, o StopAsync nunca entraria e o teste falharia por tempo.
+            if (change.Activity == SyncActivity.Running)
+                stopped.TrySetResult(account.StopAsync().Wait(TimeSpan.FromSeconds(10)));
+        };
+
+        await account.StartAsync();
+
+        (await stopped.Task.WaitAsync(WaitLimit)).Should().BeTrue("o aviso sai com o portão livre");
+    }
+
+    [Fact]
     public async Task Locked_vault_goes_Idle_without_a_cycle()
     {
         var a = NewDevice();

@@ -38,6 +38,9 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
 
     private readonly Lock _activityLock = new();
     private volatile SyncActivity _activity = SyncActivity.Starting;
+    private readonly Queue<SyncActivityChange> _pendingActivity = new(); // com _activityLock
+    private int _heldOps; // com _activityLock: operações com o portão na mão; nenhuma entrega de atividade enquanto > 0
+    private bool _draining; // com _activityLock: uma thread já está entregando a fila
 
     public event EventHandler? StatusChanged;
 
@@ -281,6 +284,8 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
             return await Task.Run(async () =>
             {
                 await _ops.WaitAsync(ct).ConfigureAwait(false);
+                lock (_activityLock)
+                    _heldOps++;
                 try
                 {
                     return await op().ConfigureAwait(false);
@@ -288,6 +293,10 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
                 finally
                 {
                     _ops.Release();
+                    lock (_activityLock)
+                        _heldOps--;
+                    // Os avisos da atividade que nasceram com o portão na mão saem só agora, em ordem.
+                    FlushActivity();
                 }
             }, ct).ConfigureAwait(false);
         }
@@ -429,9 +438,39 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
             if (onlyIfStarting && _activity != SyncActivity.Starting)
                 return;
             _activity = activity;
+            _pendingActivity.Enqueue(new SyncActivityChange(activity, result));
         }
 
-        RaiseActivityChanged(new SyncActivityChange(activity, result));
+        FlushActivity();
+    }
+
+    /// <summary>
+    /// Entrega a fila em ordem, uma thread por vez e nunca com o portão das operações na mão: quem chega com outra
+    /// entrega em andamento (ou com uma operação rodando) só enfileira, e a entrega ativa ou o fim da operação esvazia.
+    /// </summary>
+    private void FlushActivity()
+    {
+        lock (_activityLock)
+        {
+            if (_draining || _heldOps > 0)
+                return;
+            _draining = true;
+        }
+
+        while (true)
+        {
+            SyncActivityChange change;
+            lock (_activityLock)
+            {
+                if (_heldOps > 0 || !_pendingActivity.TryDequeue(out change!))
+                {
+                    _draining = false;
+                    return;
+                }
+            }
+
+            RaiseActivityChanged(change);
+        }
     }
 
     /// <summary>
