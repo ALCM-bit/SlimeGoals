@@ -30,16 +30,16 @@
 
 ## Foco da revisão
 
-1. **Conta presa iniciando** (cofre esperando o diálogo do chaveiro): o esqueleto sai aos 1,5 s mesmo sem nenhum `ActivityChanged`. Teste na Tarefa 4.
-2. **Evento de ciclo chegando de outra thread durante a carga:** o estado só muda na thread da interface, e uma carga antiga não substitui a nova. Teste na Tarefa 4 (ciclo termina com uma carga em andamento).
-3. **Volta ao app com o Hoje ainda no esqueleto** (Linux aberto pela bandeja logo depois do autostart): `AppReturned` não liga a faixa por cima do esqueleto. Teste na Tarefa 5.
-4. **Falha seguida de sucesso:** um ciclo bom durante o aviso de falha apaga o aviso. O temporizador antigo não pode esconder uma faixa "Sincronizando…" nova. Teste na Tarefa 5.
-5. **Página sem conta entrando transparente:** o esmaecimento só roda se o esqueleto chegou à tela. Teste na Tarefa 6.
-6. **Sair da conta com um ciclo rodando:** o agendador para e a sequência termina com `Result = null`. A faixa some sem mostrar o aviso de falha. Testes nas Tarefas 1 e 5.
+1. **Conta presa iniciando** (cofre esperando o diálogo do chaveiro): o esqueleto sai aos 1,5 s mesmo sem nenhum `ActivityChanged`. Teste na Task 4.
+2. **Evento de ciclo chegando de outra thread durante a carga:** o estado só muda na thread da interface, e uma carga antiga não substitui a nova. Teste na Task 4 (ciclo termina com uma carga em andamento).
+3. **Volta ao app com o Hoje ainda no esqueleto** (Linux aberto pela bandeja logo depois do autostart): `AppReturned` não liga a faixa por cima do esqueleto. Teste na Task 5.
+4. **Falha seguida de sucesso:** um ciclo bom durante o aviso de falha apaga o aviso. O temporizador antigo não pode esconder uma faixa "Sincronizando…" nova. Teste na Task 5.
+5. **Página sem conta entrando transparente:** o esmaecimento só roda se o esqueleto chegou à tela. Teste na Task 6.
+6. **Sair da conta com um ciclo rodando:** o agendador para e a sequência termina com `Result = null`. A faixa some sem mostrar o aviso de falha. Testes nas Tasks 1 e 5.
 
 ---
 
-### Tarefa 1: o agendador avisa o começo e o fim de uma sequência de ciclos
+### Task 1: o agendador avisa o começo e o fim de uma sequência de ciclos
 
 **Arquivos:**
 - Modificar: `src/SlimeGoals.Core/Sync/SyncScheduler.cs`
@@ -63,7 +63,7 @@
 - [ ] **Passo 4:** rode de novo. Esperado: PASSA, e os testes antigos do agendador também.
 - [ ] **Passo 5:** `git commit -m "feat(core): agendador avisa o começo e o fim de cada sequência de ciclos"`
 
-### Tarefa 2: a conta expõe a atividade da sincronização
+### Task 2: a conta expõe a atividade da sincronização
 
 **Arquivos:**
 - Modificar: `src/SlimeGoals.Sync/ISyncAccount.cs`, `src/SlimeGoals.Sync/SyncCoordinator.cs`
@@ -71,7 +71,7 @@
 - Teste: `tests/SlimeGoals.Server.Tests/Account/SyncCoordinatorTests.cs` (sobe PostgreSQL: o Docker precisa estar rodando)
 
 **Interfaces:**
-- Consome: `SyncRunning` e `SyncScheduler.RunningChanged` (Tarefa 1).
+- Consome: `SyncRunning` e `SyncScheduler.RunningChanged` (Task 1).
 - Produz, em `SlimeGoals.Sync`:
   - `public enum SyncActivity { Starting, Idle, Running }`
   - `public sealed record SyncActivityChange(SyncActivity Activity, SyncCycleResult? Result);`
@@ -97,7 +97,7 @@ Regras do `SyncCoordinator`:
 - [ ] **Passo 4:** rode de novo e depois `dotnet build SlimeGoals.slnx`. Esperado: PASSA e 0 avisos.
 - [ ] **Passo 5:** `git commit -m "feat(sync): conta expõe se a sincronização está iniciando, parada ou rodando"`
 
-### Tarefa 3: as páginas só mostram "vazio" depois da primeira leitura
+### Task 3: as páginas só mostram "vazio" depois da primeira leitura
 
 **Arquivos:**
 - Modificar: `src/SlimeGoals.App/ViewModels/TodayPageViewModel.cs`, `GoalsPageViewModel.cs`, `ReportsPageViewModel.cs`
@@ -116,7 +116,7 @@ Regras do `SyncCoordinator`:
 - [ ] **Passo 4:** rode a classe de cada página. Esperado: PASSA.
 - [ ] **Passo 5:** `git commit -m "fix(app): mensagem de vazio só depois da primeira leitura da página"`
 
-### Tarefa 4: o Hoje espera a sincronização da abertura com o esqueleto
+### Task 4: o Hoje espera a sincronização da abertura com o esqueleto
 
 **Arquivos:**
 - Criar: `src/SlimeGoals.App/ViewModels/TodaySyncTiming.cs`
@@ -124,7 +124,7 @@ Regras do `SyncCoordinator`:
 - Teste: `tests/SlimeGoals.App.Tests/ViewModels/TodayOpeningTests.cs` (novo; arme o Hoje como em `TodayPageViewModelTests`, com `FakeSyncAccount` e `FakeTimeProvider`)
 
 **Interfaces:**
-- Consome: `SyncActivity`, `SyncActivityChange`, `ISyncAccount.Activity`/`ActivityChanged` e `FakeSyncAccount.RaiseActivity` (Tarefa 2); `HasLoaded` (Tarefa 3).
+- Consome: `SyncActivity`, `SyncActivityChange`, `ISyncAccount.Activity`/`ActivityChanged` e `FakeSyncAccount.RaiseActivity` (Task 2); `HasLoaded` (Task 3).
 - Produz:
   - `public static class TodaySyncTiming` com `OpeningLimit = 1,5 s`, `ReturnThreshold = 0,5 s`, `FailureNotice = 4 s`, `ReturnWindow = 2 s` e `SkeletonFade = 200 ms`.
   - No `TodayPageViewModel`:
@@ -136,7 +136,7 @@ Regras do `SyncCoordinator`:
 Regras (spec §4, "A primeira exibição do Hoje"):
 - No primeiro `Shown()`, o Hoje espera se `account is not null && account.Activity != Idle`, e arma o limite (`OpeningLimit`) pelo `time`.
 - O esqueleto sai quando `Shown && HasLoaded && !esperando`.
-- Fim da sequência dentro do limite: deixa de esperar, cancela o limite, roda `await LoadCommand.ExecuteAsync(null)` e só então tira o esqueleto. Se o resultado for `Failed`, liga o aviso de falha (a regra do aviso está na Tarefa 5).
+- Fim da sequência dentro do limite: deixa de esperar, cancela o limite, roda `await LoadCommand.ExecuteAsync(null)` e só então tira o esqueleto. Se o resultado for `Failed`, liga o aviso de falha (a regra do aviso está na Task 5).
 - No limite, com a conta ainda em `Starting` ou `Running`: deixa de esperar e liga `SyncBanner = Syncing`. O esqueleto sai assim que houver dados.
 - O `ActivityChanged` volta à thread da interface por `OnUi`, como o `StatusChanged`. Assine junto com as outras assinaturas do primeiro `LoadAsync`.
 
@@ -159,14 +159,14 @@ Regras (spec §4, "A primeira exibição do Hoje"):
 - [ ] **Passo 4:** rode a classe nova e `TodayPageViewModelTests`. Esperado: PASSA.
 - [ ] **Passo 5:** `git commit -m "feat(app): Hoje espera a sincronização da abertura por até 1,5 s"`
 
-### Tarefa 5: a faixa na volta ao app e o aviso de falha
+### Task 5: a faixa na volta ao app e o aviso de falha
 
 **Arquivos:**
 - Modificar: `src/SlimeGoals.App/ViewModels/PageViewModel.cs`, `ShellViewModel.cs`, `TodayPageViewModel.cs`
 - Teste: `tests/SlimeGoals.App.Tests/ViewModels/TodayOpeningTests.cs` e `tests/SlimeGoals.App.Tests/ShellViewModelTests.cs`
 
 **Interfaces:**
-- Consome: a Tarefa 4 inteira.
+- Consome: a Task 4 inteira.
 - Produz:
   - `public virtual void AppReturned() { }` em `PageViewModel`, documentado como "o app voltou de verdade: Android, retomada que dura; desktop, janela que passou de escondida a visível";
   - `public void AppReturned() => CurrentPage.AppReturned();` em `ShellViewModel`;
@@ -205,7 +205,7 @@ Regras (spec §4, "A faixa" e "Voltar ao app"). O Hoje guarda o começo da sequ�
 - [ ] **Passo 4:** rode as classes `*TodayOpeningTests`, `*TodayPageViewModelTests` e `*ShellViewModelTests`. Esperado: PASSA.
 - [ ] **Passo 5:** `git commit -m "feat(app): faixa de sincronização na volta ao app e aviso de falha"`
 
-### Tarefa 6: o esqueleto e a faixa na tela
+### Task 6: o esqueleto e a faixa na tela
 
 **Arquivos:**
 - Criar: `src/SlimeGoals.App/Views/TodaySkeleton.axaml` e `.axaml.cs`
@@ -214,7 +214,7 @@ Regras (spec §4, "A faixa" e "Voltar ao app"). O Hoje guarda o começo da sequ�
 - Teste: `tests/SlimeGoals.App.Tests/Views/TodaySkeletonViewTests.cs` (novo; use o `TodayViewHarness`)
 
 **Interfaces:**
-- Consome: `IsSkeleton`, `Shown()`, `SyncBanner`, `HasSyncBanner`, `IsSyncFailed` e `SyncBannerText` (Tarefas 4 e 5).
+- Consome: `IsSkeleton`, `Shown()`, `SyncBanner`, `HasSyncBanner`, `IsSyncFailed` e `SyncBannerText` (Tasks 4 e 5).
 
 Decisões:
 - **Chamada de `Shown()`:** o `TodayView` chama `page.Shown()` no `OnLoaded`.
@@ -251,7 +251,7 @@ Decisões:
   - rode também `phone` e `wide` e confira que as telas de sempre não mudaram (sem esqueleto preso).
 - [ ] **Passo 5:** `git commit -m "feat(app): esqueleto e faixa de sincronização no Hoje"`
 
-### Tarefa 7: os heads avisam a volta ao app
+### Task 7: os heads avisam a volta ao app
 
 **Arquivos:**
 - Criar: `src/SlimeGoals.App/Hosting/WindowReturnSync.cs`
@@ -280,7 +280,7 @@ Regras:
   - `dotnet build SlimeGoals.Android.slnx`. Esperado: 0 avisos.
 - [ ] **Passo 5:** `git commit -m "feat(desktop): janela aberta pela bandeja sincroniza e avisa a volta ao Hoje"` e `git commit -m "feat(android): volta ao app avisa o Hoje para a faixa de sincronização"`. Dois commits, um por escopo.
 
-### Tarefa 8: conferência no app de verdade
+### Task 8: conferência no app de verdade
 
 - [ ] **Linux:** com a pasta de dev, rode `dotnet run --project tools/SlimeGoals.Render -- /tmp/slimegoals-dev/data seed` e abra o app como no `CLAUDE.md`. Com o servidor de dev no ar (`docker compose -f compose.yaml -f compose.dev.yaml up -d --build --wait`) e a conta ligada, confira:
   - a abertura com o esqueleto;
