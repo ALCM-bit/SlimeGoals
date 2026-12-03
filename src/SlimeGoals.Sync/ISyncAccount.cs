@@ -32,6 +32,23 @@ public enum AccountState
     UntrustedApp,
 }
 
+/// <summary>O que a sincronização está fazendo agora.</summary>
+public enum SyncActivity
+{
+    /// <summary>A abertura ainda não decidiu se há ciclo para rodar.</summary>
+    Starting,
+
+    /// <summary>Nenhum ciclo em andamento.</summary>
+    Idle,
+
+    /// <summary>Uma sequência de ciclos do agendador em andamento.</summary>
+    Running,
+}
+
+/// <summary>Uma mudança de <see cref="SyncActivity"/>.</summary>
+/// <param name="Result">Como a sequência terminou; só no fim de uma sequência, <c>null</c> nas demais mudanças.</param>
+public sealed record SyncActivityChange(SyncActivity Activity, SyncCycleResult? Result);
+
 /// <summary>O que a tela mostra da conta e da sincronização.</summary>
 /// <param name="Email">E-mail da sessão, quando há uma legível.</param>
 /// <param name="Server">Servidor da sessão, quando há uma legível.</param>
@@ -48,6 +65,12 @@ public interface ISyncAccount
 {
     /// <summary>Disparado depois de cada ciclo, de cada operação e de cada mudança de estado, em qualquer thread.</summary>
     event EventHandler? StatusChanged;
+
+    /// <summary>A atividade atual: <see cref="SyncActivity.Starting"/> até a abertura decidir, depois parada ou rodando.</summary>
+    SyncActivity Activity { get; }
+
+    /// <summary>Disparado a cada mudança de <see cref="Activity"/>, em qualquer thread; <c>Result</c> só no fim de uma sequência.</summary>
+    event EventHandler<SyncActivityChange>? ActivityChanged;
 
     Task<AccountStatus> GetStatusAsync(CancellationToken ct = default);
 

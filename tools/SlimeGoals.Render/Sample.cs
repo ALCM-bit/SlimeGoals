@@ -302,6 +302,16 @@ public sealed class SampleAccount : ISyncAccount
 
     public event EventHandler? StatusChanged { add { } remove { } }
 
+    public SyncActivity Activity { get; set; } = SyncActivity.Idle;
+
+    public event EventHandler<SyncActivityChange>? ActivityChanged;
+
+    public void RaiseActivity(SyncActivity activity, SyncCycleResult? result)
+    {
+        Activity = activity;
+        ActivityChanged?.Invoke(this, new SyncActivityChange(activity, result));
+    }
+
     private async Task OpAsync()
     {
         if (Hang)
