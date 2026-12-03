@@ -27,11 +27,11 @@ O modo `wide` grava o Hoje numa janela larga, a 1440×900, 1920×1080 e 2544×13
 
 O modo `sidebar` grava a barra lateral aberta e recolhida (decisão 23), no Hoje e nas Metas, a 1100×720 e 1280×800 (`sidebar-<open|collapsed>-<today|goals>-<largura>.png`). A 1100 px, recolhida, o Hoje já mostra o resumo na coluna da direita.
 
-O modo `loading` grava a abertura do Hoje com a conta sincronizando (spec Abertura e sincronização §4), sobre a `SampleAccount` com `Activity = Running`, numa janela 360×800 (celular), 900×720 (forma do topo) e 1440×900 (resumo ao lado). O limite de 1,5 s da espera corre no relógio de verdade:
+O modo `loading` grava a abertura do Hoje com a conta sincronizando (spec Abertura e sincronização §4), sobre a `SampleAccount` com `Activity = Running`, numa janela 320×800 e 360×800 (celular), 900×720 (forma do topo) e 1440×900 (resumo ao lado). O limite de 1,5 s da espera corre no relógio de verdade:
 
-- `today-skeleton-<largura>.png` (360, 900 e 1440): o esqueleto, logo depois de o Hoje aparecer; só o título e o sino são de verdade. A 360 px, também `today-skeleton-gleam-360.png`, meio segundo antes, com o brilho em outro ponto (as duas juntas mostram que ele corre);
-- `today-sync-<largura>.png` (360 e 1440): passado o limite, os dados do aparelho com a faixa "Sincronizando…" no alto da lista (no celular, acima do cartão da próxima notificação);
-- `today-sync-failed-<largura>.png` (360 e 1440): o ciclo terminou com falha, e a faixa vira o aviso "Não deu para sincronizar agora", na cor de aviso e sem o spinner.
+- `today-skeleton-<largura>.png` (320, 360, 900 e 1440): o esqueleto, logo depois de o Hoje aparecer; só o título e o sino são de verdade. A 360 px, também `today-skeleton-gleam-360.png`, meio segundo antes, com o brilho em outro ponto (as duas juntas mostram que ele corre);
+- `today-sync-<largura>.png` (320, 360 e 1440): passado o limite, os dados do aparelho com a faixa "Sincronizando…" no alto da lista (no celular, acima do cartão da próxima notificação);
+- `today-sync-failed-<largura>.png` (320, 360 e 1440): o ciclo terminou com falha, e a faixa vira o aviso "Não deu para sincronizar agora", na cor de aviso e sem o spinner.
 
 Uma máquina lenta pode passar do limite antes da captura do esqueleto: a ferramenta avisa no terminal.
 

@@ -129,6 +129,7 @@ if (which == "sync-warning")
 }
 if (which == "loading")
 {
+    RenderLoading(320, 800, true);
     RenderLoading(360, 800, true);
     RenderLoading(900, 720, false);
     RenderLoading(1440, 900, false);
