@@ -231,8 +231,6 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(ViewEmptyMessage), nameof(HasViewEmptyMessage))]
     public partial bool HasLoaded { get; private set; }
 
-    partial void OnHasLoadedChanged(bool value) => LeaveSkeleton();
-
     /// <summary>
     /// A primeira exibição do Hoje mostra o esqueleto no lugar dos dados (spec Abertura e sincronização §4). Ele sai uma
     /// vez só, quando a página já foi exibida, tem a primeira leitura e não espera mais o ciclo da abertura; recargas,
@@ -259,6 +257,10 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     // A sequência de ciclos em curso é a da abertura: o fim dela decide a faixa. Ciclos de fundo não mexem nela.
     private bool _followingSequence;
     private Countdown? _openingLimit;
+    // A última leitura que terminou sem ser substituída, e a primeira que vale para tirar o esqueleto: depois do ciclo
+    // da abertura, só uma leitura começada depois dele mostra os dados (nunca os de antes).
+    private int _completedVersion;
+    private int _freshFrom;
 
     /// <summary>
     /// A página ficou de fato visível na janela; a View chama a cada Loaded, mas só a primeira conta. Com a conta
@@ -269,6 +271,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         if (_shown)
             return;
         _shown = true;
+        // A assinatura do ActivityChanged já existe: o ShellViewModel ativa o Hoje (e a primeira leitura) no construtor,
+        // antes de existir qualquer View que chame este método.
         if (account is not null && account.Activity != SyncActivity.Idle)
         {
             _openingWait = _followingSequence = true;
@@ -304,18 +308,19 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     {
         _openingLimit?.Stop();
         _openingLimit = null;
+        // Uma leitura mais antiga que termine agora não tira o esqueleto; se outra substituir esta releitura, vale ela.
+        _freshFrom = _loadVersion + 1;
         try
         {
-            // A espera continua durante a releitura: uma leitura mais antiga que termine agora não tira o esqueleto.
             await LoadCommand.ExecuteAsync(null);
         }
-        finally
+        catch (OperationCanceledException)
         {
-            // Nem uma releitura cancelada prende a tela no esqueleto.
-            _openingWait = false;
-            SyncBanner = BannerAfter(result);
-            LeaveSkeleton();
+            // Releitura cancelada: ela já conta como terminada, e o esqueleto sai abaixo, sem prender a tela.
         }
+        _openingWait = false;
+        SyncBanner = BannerAfter(result);
+        LeaveSkeleton();
     }
 
     /// <summary>O fim da sequência acompanhada: o aviso, se ela falhou; senão, a faixa some.</summary>
@@ -324,7 +329,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
 
     private void LeaveSkeleton()
     {
-        if (IsSkeleton && _shown && HasLoaded && !_openingWait)
+        if (IsSkeleton && _shown && HasLoaded && !_openingWait && _completedVersion >= _freshFrom)
             IsSkeleton = false;
     }
 
@@ -507,7 +512,11 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         {
             // Leitura substituída por outra mais nova não conta: a página ainda não tem a resposta final.
             if (version == _loadVersion)
+            {
+                _completedVersion = version;
                 HasLoaded = true;
+                LeaveSkeleton();
+            }
             OnPropertyChanged(nameof(IsEmpty));
         }
         // Por último: o aviso é só um complemento e não atrasa os cartões das metas.

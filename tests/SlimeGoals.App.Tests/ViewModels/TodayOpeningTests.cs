@@ -228,6 +228,40 @@ public class TodayOpeningTests
     }
 
     [Fact]
+    public async Task Reload_after_the_cycle_replaced_by_a_newer_one_keeps_the_skeleton_until_it_finishes()
+    {
+        var water = await CreateWater();
+        _account.Activity = SyncActivity.Running;
+        var gated = new GatedGoalRepository(_goals);
+        var page = NewPage(_account, gated);
+        await page.LoadCommand.ExecuteAsync(null);
+        page.Shown();
+        var shownWith = new List<string>();
+        page.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(TodayPageViewModel.IsSkeleton) && !page.IsSkeleton)
+                shownWith.Add(WaterProgress(page));
+        };
+        var afterCycle = new TaskCompletionSource();
+        var unrelated = new TaskCompletionSource();
+        gated.ListGates.Enqueue(afterCycle);
+        gated.ListGates.Enqueue(unrelated);
+
+        await SyncedCheckin(water, 3);
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Done);
+        // Uma escrita qualquer (lembretes, cronômetro) recarrega no meio da releitura do ciclo e a substitui.
+        _changes.NotifyChanged();
+        afterCycle.SetResult();
+        await Task.Delay(50);
+        page.IsSkeleton.Should().BeTrue("a releitura do ciclo foi substituída e a mais nova ainda não terminou");
+
+        unrelated.SetResult();
+        await WaitUntilAsync(() => !page.IsSkeleton);
+
+        shownWith.Should().Equal("3 de 8 copos hoje");
+    }
+
+    [Fact]
     public async Task Second_Shown_does_nothing()
     {
         var page = await Ready();
