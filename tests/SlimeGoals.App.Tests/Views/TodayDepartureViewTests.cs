@@ -219,7 +219,10 @@ public sealed class TodayDepartureViewTests
     [InlineData(1100)]
     public Task Arriving_card_grows_in(double width) => HeadlessFluent.Session.Dispatch(async () =>
     {
-        // Desfeita de fora da tela (notificação, outro aparelho): a meta chega a "Em andamento", que está aberta.
+        // Desfeita de fora da tela (notificação, outro aparelho): a meta chega a "Em andamento", que está aberta. A
+        // transição anda no relógio de verdade do headless, que não dá para segurar: numa máquina lenta ela já terminou
+        // quando o teste olha. Por isso ele grava os valores que o cartão assume (o primeiro sai antes de qualquer tique
+        // do relógio) e depois espera o tempo inteiro da entrada, que só pode ter passado.
         TodayHarnessContext context = null!;
         Goal mesa = null!;
         var (window, view, page) = await TodayViewHarness.Show(width, async c =>
@@ -230,6 +233,16 @@ public sealed class TodayDepartureViewTests
             await c.GoalService.CreateAsync(NewDraft("Ler"), TestContext.Current.CancellationToken);
         });
         Card(view, "Mesa").IsEffectivelyVisible.Should().BeFalse();
+        var shown = new Dictionary<CollapseDecorator, List<double>>();
+        var faded = new Dictionary<CollapseDecorator, List<double>>();
+        var others = new Dictionary<CollapseDecorator, List<double>>();
+        using var opennessTrail = CollapseDecorator.OpennessProperty.Changed.AddClassHandler<CollapseDecorator>((d, _) =>
+        {
+            Record(shown, d, d.Openness);
+            Record(others, d, d.Openness, "Ler");
+        });
+        using var opacityTrail = Visual.OpacityProperty.Changed.AddClassHandler<CollapseDecorator>(
+            (d, _) => Record(faded, d, d.Opacity));
 
         await context.CheckinService.AdjustAsync(mesa.Id, -1, ct: TestContext.Current.CancellationToken);
         context.Changes.NotifyChanged();
@@ -239,12 +252,25 @@ public sealed class TodayDepartureViewTests
 
         var arriving = Decorator(view, "Mesa");
         page.Goals.Single(g => g.Title == "Mesa").IsEntering.Should().BeTrue();
-        // A transição anda no relógio de verdade do headless: confere-se que ainda está a caminho do aberto.
-        arriving.Openness.Should().BeLessThan(1, "entra fechado e cresce");
-        arriving.Opacity.Should().BeLessThan(1, "e esmaecido");
-        Decorator(view, "Ler").Openness.Should().Be(1, "quem já estava na vista não anima");
-        arriving.Transitions = null;
-        (arriving.Openness, arriving.Opacity).Should().Be((1, 1));
+        var opened = shown.GetValueOrDefault(arriving, []);
+        opened.Should().NotBeEmpty("o cartão que chega anima a altura");
+        opened[0].Should().Be(0, "entra fechado");
+        opened.Should().BeInAscendingOrder("e só cresce");
+        var opacities = faded.GetValueOrDefault(arriving, []);
+        opacities.Should().NotBeEmpty("o cartão que chega anima a opacidade");
+        opacities[0].Should().Be(0, "entra esmaecido");
+        opacities.Should().BeInAscendingOrder("e só clareia");
+        arriving.Transitions!.Cast<TransitionBase>().Select(t => (t.Property!.Name, t.Duration)).Should().BeEquivalentTo(
+            [("Openness", TodayListMotion.Collapse), ("Opacity", TodayListMotion.Collapse), ("RenderTransform", TodayListMotion.Collapse)],
+            "cresce no tempo do fechamento");
+        others.Should().BeEmpty("quem já estava na vista não anima");
+
+        // O relógio da transição conta do primeiro tique que ela recebe; depois da entrada inteira, terminou.
+        Tick();
+        Thread.Sleep(TodayListMotion.Collapse);
+        Tick();
+        Settle(window);
+        (arriving.Openness, arriving.Opacity).Should().Be((1, 1), "a animação corre na vista e abre o cartão");
         return true;
     }, TestContext.Current.CancellationToken);
 
@@ -331,10 +357,11 @@ public sealed class TodayDepartureViewTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static void Record(Dictionary<CollapseDecorator, List<double>> trail, CollapseDecorator decorator, double value)
+    private static void Record(
+        Dictionary<CollapseDecorator, List<double>> trail, CollapseDecorator decorator, double value, string title = "Mesa")
     {
         // Antes de entrar na árvore o cartão ainda não aparece; o estilo já fechado dele ali não conta.
-        if (decorator.DataContext is not TodayGoalViewModel { Title: "Mesa" } || !decorator.IsAttachedToVisualTree())
+        if (decorator.DataContext is not TodayGoalViewModel g || g.Title != title || !decorator.IsAttachedToVisualTree())
             return;
         if (!trail.TryGetValue(decorator, out var values))
             trail[decorator] = values = [];
