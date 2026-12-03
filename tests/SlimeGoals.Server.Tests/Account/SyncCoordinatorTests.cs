@@ -130,6 +130,83 @@ public sealed class SyncCoordinatorTests(PostgresFixture postgres) : IAsyncLifet
     }
 
     [Fact]
+    public async Task Activity_starts_as_Starting_and_goes_Idle_without_session()
+    {
+        var a = NewDevice();
+        var changes = new ConcurrentQueue<SyncActivityChange>();
+        a.Account.ActivityChanged += (_, change) => changes.Enqueue(change);
+        a.Account.Activity.Should().Be(SyncActivity.Starting);
+
+        await a.Account.StartAsync();
+
+        a.Account.Activity.Should().Be(SyncActivity.Idle);
+        changes.Should().Equal(new SyncActivityChange(SyncActivity.Idle, null));
+    }
+
+    [Fact]
+    public async Task Activity_reports_the_opening_cycle()
+    {
+        var a = NewDevice();
+        await SignUpAsync(a);
+        await WaitUntilAsync(a.Account, s => s.LastSyncAt is not null);
+        await a.Account.StopAsync();
+        await a.ReplaceAccountAsync();
+        var changes = new ConcurrentQueue<SyncActivityChange>();
+        var finished = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        a.Account.ActivityChanged += (_, change) =>
+        {
+            changes.Enqueue(change);
+            if (change.Activity == SyncActivity.Idle)
+                finished.TrySetResult();
+        };
+
+        await a.Account.StartAsync();
+        await finished.Task.WaitAsync(WaitLimit);
+
+        changes.Should().Equal(new SyncActivityChange(SyncActivity.Running, null),
+            new SyncActivityChange(SyncActivity.Idle, SyncCycleResult.Done));
+        a.Account.Activity.Should().Be(SyncActivity.Idle);
+    }
+
+    [Fact]
+    public async Task Activity_events_are_raised_outside_the_gate()
+    {
+        var a = NewDevice();
+        await SignUpAsync(a);
+        await WaitUntilAsync(a.Account, s => s.LastSyncAt is not null);
+        await a.Account.StopAsync();
+        await a.ReplaceAccountAsync();
+        var account = a.Account;
+        var stopped = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        account.ActivityChanged += (_, change) =>
+        {
+            // Bloqueia de propósito: com o portão na mão, o StopAsync nunca entraria e o teste falharia por tempo.
+            if (change.Activity == SyncActivity.Running)
+                stopped.TrySetResult(account.StopAsync().Wait(TimeSpan.FromSeconds(10)));
+        };
+
+        await account.StartAsync();
+
+        (await stopped.Task.WaitAsync(WaitLimit)).Should().BeTrue("o aviso sai com o portão livre");
+    }
+
+    [Fact]
+    public async Task Locked_vault_goes_Idle_without_a_cycle()
+    {
+        var a = NewDevice();
+        await SignUpAsync(a);
+        await a.ReplaceAccountAsync();
+        a.Vault.Available = false;
+        var changes = new ConcurrentQueue<SyncActivityChange>();
+        a.Account.ActivityChanged += (_, change) => changes.Enqueue(change);
+
+        await a.Account.StartAsync();
+
+        a.Account.Activity.Should().Be(SyncActivity.Idle);
+        changes.Should().NotContain(c => c.Activity == SyncActivity.Running);
+    }
+
+    [Fact]
     public async Task Start_with_unreadable_secret_is_SessionUnreadable_and_sign_out_clears()
     {
         var a = NewDevice();

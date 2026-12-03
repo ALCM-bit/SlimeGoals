@@ -36,7 +36,17 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
     private volatile Snapshot _snapshot = new(AccountState.SignedOut, null, null);
     private volatile EngineRun? _run; // só muda com _ops na mão
 
+    private readonly Lock _activityLock = new();
+    private volatile SyncActivity _activity = SyncActivity.Starting;
+    private readonly Queue<SyncActivityChange> _pendingActivity = new(); // com _activityLock
+    private int _heldOps; // com _activityLock: operações com o portão na mão; nenhuma entrega de atividade enquanto > 0
+    private bool _draining; // com _activityLock: uma thread já está entregando a fila
+
     public event EventHandler? StatusChanged;
+
+    public SyncActivity Activity => _activity;
+
+    public event EventHandler<SyncActivityChange>? ActivityChanged;
 
     public Task<AccountStatus> GetStatusAsync(CancellationToken ct = default) => Task.Run(async () =>
     {
@@ -45,11 +55,22 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
         return new AccountStatus(snapshot.State, snapshot.Email, snapshot.Server, local.LastSyncAt, local.Pending, local.LastError);
     }, ct);
 
-    public Task StartAsync(CancellationToken ct = default) => RunOpAsync(async () =>
+    public async Task StartAsync(CancellationToken ct = default)
     {
-        if (_run is null)
-            await OpenAsync(ct).ConfigureAwait(false);
-    }, ct);
+        try
+        {
+            await RunOpAsync(async () =>
+            {
+                if (_run is null)
+                    await OpenAsync(ct).ConfigureAwait(false);
+            }, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            // Abrir sem ciclo (sem conta, cofre fechado, app não confiável): ninguém mais vai tirar a atividade de Starting.
+            ChangeActivity(SyncActivity.Idle, null, onlyIfStarting: true);
+        }
+    }
 
     public Task StopAsync() => RunOpAsync(async () =>
     {
@@ -263,6 +284,8 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
             return await Task.Run(async () =>
             {
                 await _ops.WaitAsync(ct).ConfigureAwait(false);
+                lock (_activityLock)
+                    _heldOps++;
                 try
                 {
                     return await op().ConfigureAwait(false);
@@ -270,6 +293,10 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
                 finally
                 {
                     _ops.Release();
+                    lock (_activityLock)
+                        _heldOps--;
+                    // Os avisos da atividade que nasceram com o portão na mão saem só agora, em ordem.
+                    FlushActivity();
                 }
             }, ct).ConfigureAwait(false);
         }
@@ -378,6 +405,8 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
             var engine = new SyncEngine(state, store, new HttpSyncTransport(http, session.Token), session.Crypto, gate, changes, time);
             var run = new EngineRun(session, http, new AccountService(new HttpAccountApi(http), vault, state, session.Server), engine);
             run.Scheduler = scheduler = new SyncScheduler(ct => RunCycle(run, ct), changes, time);
+            // Antes do Start: o primeiro ciclo já avisa (true, null) de forma síncrona.
+            scheduler.RunningChanged += (_, running) => OnRunningChanged(run, running);
             _run = run;
             SetState(AccountState.SignedIn, session.Email, session.Server);
             // O primeiro ciclo nasce aqui; a reação a um token recusado espera o portão, que só solta depois daqui.
@@ -390,6 +419,57 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
             http?.Dispose();
             session.Dispose();
             throw;
+        }
+    }
+
+    /// <summary>Um motor trocado por outro não mexe na atividade do novo: só vale o aviso do motor atual (ou de nenhum, já parado).</summary>
+    private void OnRunningChanged(EngineRun run, SyncRunning running)
+    {
+        var current = _run;
+        if (current is not null && current != run)
+            return;
+        ChangeActivity(running.IsRunning ? SyncActivity.Running : SyncActivity.Idle, running.IsRunning ? null : running.Result);
+    }
+
+    private void ChangeActivity(SyncActivity activity, SyncCycleResult? result, bool onlyIfStarting = false)
+    {
+        lock (_activityLock)
+        {
+            if (onlyIfStarting && _activity != SyncActivity.Starting)
+                return;
+            _activity = activity;
+            _pendingActivity.Enqueue(new SyncActivityChange(activity, result));
+        }
+
+        FlushActivity();
+    }
+
+    /// <summary>
+    /// Entrega a fila em ordem, uma thread por vez e nunca com o portão das operações na mão: quem chega com outra
+    /// entrega em andamento (ou com uma operação rodando) só enfileira, e a entrega ativa ou o fim da operação esvazia.
+    /// </summary>
+    private void FlushActivity()
+    {
+        lock (_activityLock)
+        {
+            if (_draining || _heldOps > 0)
+                return;
+            _draining = true;
+        }
+
+        while (true)
+        {
+            SyncActivityChange change;
+            lock (_activityLock)
+            {
+                if (_heldOps > 0 || !_pendingActivity.TryDequeue(out change!))
+                {
+                    _draining = false;
+                    return;
+                }
+            }
+
+            RaiseActivityChanged(change);
         }
     }
 
@@ -546,6 +626,24 @@ public sealed class SyncCoordinator(ISecretVault vault, ISyncStateStore state, I
             catch (Exception e)
             {
                 Trace.TraceError($"Falha num assinante do status da conta: {e.GetType().Name}");
+            }
+        }
+    }
+
+    /// <summary>Fora do portão, cada assinante isolado como em <see cref="RaiseStatusChanged"/>.</summary>
+    private void RaiseActivityChanged(SyncActivityChange change)
+    {
+        if (ActivityChanged is not { } handlers)
+            return;
+        foreach (var handler in handlers.GetInvocationList().Cast<EventHandler<SyncActivityChange>>())
+        {
+            try
+            {
+                handler(this, change);
+            }
+            catch (Exception e)
+            {
+                Trace.TraceError($"Falha num assinante da atividade da sincronização: {e.GetType().Name}");
             }
         }
     }

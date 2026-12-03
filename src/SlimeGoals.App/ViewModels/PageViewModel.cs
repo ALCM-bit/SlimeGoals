@@ -22,6 +22,12 @@ public abstract class PageViewModel : ObservableObject
     /// <summary>A pessoa voltou ao app com esta página aberta (o app saiu do segundo plano ou a janela voltou ao foco).</summary>
     public virtual void Resume() { }
 
+    /// <summary>
+    /// O app voltou de verdade: Android, retomada que dura; desktop, janela que passou de escondida a visível. Trocar o
+    /// foco entre janelas não conta (isso é o <see cref="Resume"/> do desktop).
+    /// </summary>
+    public virtual void AppReturned() { }
+
     /// <summary>Voltar do sistema: fecha o que a página tem aberto por dentro. Falso se não havia nada a fechar.</summary>
     public virtual bool TryGoBack() => false;
 }

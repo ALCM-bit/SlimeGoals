@@ -1,3 +1,4 @@
+using SlimeGoals.App.Tests.Support;
 using Microsoft.Extensions.Time.Testing;
 using SlimeGoals.App.ViewModels;
 using SlimeGoals.Core.Abstractions;
@@ -226,5 +227,44 @@ public class ReportsPageViewModelTests
         public Task<Goal?> GetAsync(Guid id, CancellationToken ct = default) => throw new InvalidOperationException();
         public Task<IReadOnlyList<Goal>> ListAsync(bool includeArchived, CancellationToken ct = default) =>
             throw new InvalidOperationException();
+    }
+
+    [Fact]
+    public async Task Empty_message_waits_for_the_first_load()
+    {
+        var page = NewPage(_goals, _checkins, _log, _time, _changes);
+
+        page.HasLoaded.Should().BeFalse();
+        page.IsEmpty.Should().BeFalse();
+
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.HasLoaded.Should().BeTrue();
+        page.IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Superseded_first_load_does_not_mark_the_page_as_loaded()
+    {
+        var gated = new GatedGoalRepository(_goals);
+        var page = NewPage(gated, _checkins, _log, _time, _changes);
+        var first = new TaskCompletionSource();
+        var second = new TaskCompletionSource();
+        gated.ListGates.Enqueue(first);
+        gated.ListGates.Enqueue(second);
+
+        var older = page.LoadCommand.ExecuteAsync(null);
+        var newer = page.LoadCommand.ExecuteAsync(null);
+        first.SetResult();
+        await older;
+
+        page.HasLoaded.Should().BeFalse();
+        page.IsEmpty.Should().BeFalse();
+
+        second.SetResult();
+        await newer;
+
+        page.HasLoaded.Should().BeTrue();
+        page.IsEmpty.Should().BeTrue();
     }
 }

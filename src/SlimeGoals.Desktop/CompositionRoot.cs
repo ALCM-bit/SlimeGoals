@@ -78,6 +78,10 @@ internal static class CompositionRoot
             sp.GetRequiredService<AppSettings>(),
             sp.GetRequiredService<DataChangeNotifier>(),
             action => Dispatcher.UIThread.Post(action)));
+        services.AddSingleton<IAppHostedService>(sp => new WindowReturnSync(
+            sp.GetRequiredService<MainWindowPresence>(),
+            sp.GetRequiredService<SlimeGoals.Sync.ISyncAccount>(),
+            sp.GetRequiredService<ShellViewModel>()));
         AddSync(services, databasePath);
 
         services.AddSingleton<TrayMenuViewModel>();

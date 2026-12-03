@@ -1,3 +1,4 @@
+using SlimeGoals.App.Tests.Support;
 using Microsoft.Extensions.Time.Testing;
 using SlimeGoals.App.Account;
 using SlimeGoals.App.Goals;
@@ -2392,5 +2393,49 @@ public class TodayPageViewModelTests
         (b.IsShown, b.IsLeaving, page.InProgress, page.Completed).Should().Be((false, false, 1, 1));
         _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
         pulses.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Empty_message_waits_for_the_first_load()
+    {
+        var page = NewPage();
+
+        page.HasLoaded.Should().BeFalse();
+        page.IsEmpty.Should().BeFalse();
+        page.HasViewEmptyMessage.Should().BeFalse();
+
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.HasLoaded.Should().BeTrue();
+        page.IsEmpty.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Superseded_first_load_does_not_mark_the_page_as_loaded()
+    {
+        var gated = new GatedGoalRepository(_goals);
+        var page = new TodayPageViewModel(
+            new ProgressService(gated, _checkins, _timers, _time), CheckinService,
+            new TimerService(gated, _timers, CheckinService, _time), new GoalService(gated, _checkins, _timers, _time, tags: _tagRepo), _time,
+            new ReminderService(gated, _checkins, _timers, _log, _notifications, new ReminderFormatter(), _time, Pause),
+            _changes, Pause, new ReportService(gated, _checkins, _log, _time));
+        var first = new TaskCompletionSource();
+        var second = new TaskCompletionSource();
+        gated.ListGates.Enqueue(first);
+        gated.ListGates.Enqueue(second);
+
+        var older = page.LoadCommand.ExecuteAsync(null);
+        var newer = page.LoadCommand.ExecuteAsync(null);
+        first.SetResult();
+        await older;
+
+        page.HasLoaded.Should().BeFalse();
+        page.IsEmpty.Should().BeFalse();
+
+        second.SetResult();
+        await newer;
+
+        page.HasLoaded.Should().BeTrue();
+        page.IsEmpty.Should().BeTrue();
     }
 }

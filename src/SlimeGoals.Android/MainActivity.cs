@@ -143,7 +143,8 @@ public class MainActivity : AvaloniaMainActivity
             _ = Task.Run(() => timerNotification.SyncAsync());
         // §4: sincronizar ao voltar ao primeiro plano. Sem conta ligada, não faz nada.
         AndroidApplication.Services?.GetService<SlimeGoals.Sync.ISyncAccount>()?.SyncNow();
-        if (_resumedBefore)
+        var resumedBefore = _resumedBefore;
+        if (resumedBefore)
             AndroidApplication.NotifyDataChanged();
         _resumedBefore = true;
         _resumed = true;
@@ -154,7 +155,13 @@ public class MainActivity : AvaloniaMainActivity
         _ = Task.Delay(ResumeSettle).ContinueWith(_ => RunOnUiThread(() =>
         {
             if (resume == _resumes && _resumed && HasWindowFocus)
-                AndroidApplication.Services?.GetService<ShellViewModel>()?.Resume();
+            {
+                var shell = AndroidApplication.Services?.GetService<ShellViewModel>();
+                shell?.Resume();
+                // A primeira retomada é a da abertura, que a página já acompanha sozinha.
+                if (resumedBefore)
+                    shell?.AppReturned();
+            }
         }), TaskScheduler.Default);
     }
 

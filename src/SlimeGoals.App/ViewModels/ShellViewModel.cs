@@ -92,6 +92,9 @@ public sealed partial class ShellViewModel : ObservableObject
     /// <summary>O app voltou ao primeiro plano: avisa só a página aberta.</summary>
     public void Resume() => CurrentPage.Resume();
 
+    /// <summary>O app voltou de verdade (ver <see cref="PageViewModel.AppReturned"/>): avisa só a página aberta.</summary>
+    public void AppReturned() => CurrentPage.AppReturned();
+
     /// <summary>Barra lateral do desktop só com os ícones (decisão 23). O celular, com a navegação inferior, ignora.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SidebarToggleText))]

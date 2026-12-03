@@ -30,7 +30,12 @@ public sealed partial class GoalsPageViewModel(GoalService service, TimeProvider
     [ObservableProperty] public partial GoalEditViewModel? Editor { get; set; }
     [ObservableProperty] public partial string? ErrorMessage { get; set; }
 
-    public bool IsEmpty => Goals.Count == 0;
+    /// <summary>Verdadeiro ao fim da primeira leitura (com ou sem erro); antes disso a página não mostra o aviso de vazio.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty))]
+    public partial bool HasLoaded { get; private set; }
+
+    public bool IsEmpty => HasLoaded && Goals.Count == 0;
     public string EmptyMessage => ShowArchived ? "Nenhuma meta arquivada." : "Nenhuma meta ativa. Crie a primeira!";
 
     public override void Activate()
@@ -117,6 +122,9 @@ public sealed partial class GoalsPageViewModel(GoalService service, TimeProvider
         }
         finally
         {
+            // Leitura substituída por outra mais nova não conta: a página ainda não tem a resposta final.
+            if (version == _loadVersion)
+                HasLoaded = true;
             OnPropertyChanged(nameof(IsEmpty));
         }
     }

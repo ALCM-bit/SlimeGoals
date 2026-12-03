@@ -41,6 +41,17 @@ public sealed class FakeSyncAccount : ISyncAccount
 
     public void RaiseStatusChanged() => StatusChanged?.Invoke(this, EventArgs.Empty);
 
+    public SyncActivity Activity { get; set; } = SyncActivity.Idle;
+
+    public event EventHandler<SyncActivityChange>? ActivityChanged;
+
+    /// <summary>Muda <see cref="Activity"/> e avisa, como o coordenador.</summary>
+    public void RaiseActivity(SyncActivity activity, SyncCycleResult? result = null)
+    {
+        Activity = activity;
+        ActivityChanged?.Invoke(this, new SyncActivityChange(activity, result));
+    }
+
     private async Task OpAsync(string name)
     {
         Calls.Add(name);
@@ -134,7 +145,13 @@ public sealed class FakeSyncAccount : ISyncAccount
         await OpAsync("revoke-device");
     }
 
-    public void SyncNow() => Calls.Add("sync-now");
+    public int SyncNowCalls { get; private set; }
+
+    public void SyncNow()
+    {
+        SyncNowCalls++;
+        Calls.Add("sync-now");
+    }
 
     /// <summary>O resultado do próximo <see cref="SyncNowAsync"/>.</summary>
     public SyncCycleResult SyncResult { get; set; } = SyncCycleResult.Done;
