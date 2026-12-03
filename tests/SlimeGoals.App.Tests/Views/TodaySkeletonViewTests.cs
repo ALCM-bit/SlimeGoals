@@ -37,14 +37,37 @@ public sealed class TodaySkeletonViewTests
 
         (skeleton.IsEffectivelyVisible, grid.IsEffectivelyVisible).Should().Be((true, false));
         // O cartão da próxima notificação de verdade fica escondido enquanto o esqueleto está na tela.
-        card.IsEffectivelyVisible.Should().BeFalse();
+        IsSeen(card).Should().BeFalse();
 
         account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Done);
         await SettleUntil(window, () => !page.IsSkeleton);
 
         (skeleton.IsEffectivelyVisible, grid.IsEffectivelyVisible).Should().Be((false, true));
         page.ShowNotificationCard.Should().BeTrue();
-        card.IsEffectivelyVisible.Should().BeTrue();
+        IsSeen(card).Should().BeTrue();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(900)]
+    [InlineData(1440)]
+    public Task Header_keeps_its_place_when_the_data_arrives(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var account = new FakeSyncAccount { Activity = SyncActivity.Running };
+        var (window, view, page) = await TodayViewHarness.Show(width, WithReminder, account);
+        var title = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("page-title"));
+        var card = view.FindControl<Border>("NotificationCard")!;
+        var during = (RectIn(title, view), RectIn(PageScroll(view), view).Top);
+        // Escondido sem sair do layout: nem à vista, nem ao alcance do toque e do teclado, nem lido.
+        (card.IsEnabled, card.IsHitTestVisible).Should().Be((false, false));
+        AutomationProperties.GetAccessibilityView(card).Should().Be(AccessibilityView.Raw);
+
+        account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Done);
+        await SettleUntil(window, () => !page.IsSkeleton);
+
+        // O cabeçalho guardou a altura do cartão: título, data e o começo da página não pulam.
+        (RectIn(title, view), RectIn(PageScroll(view), view).Top).Should().Be(during);
+        (IsSeen(card), card.IsEnabled, card.IsHitTestVisible).Should().Be((true, true, true));
         return true;
     }, TestContext.Current.CancellationToken);
 
@@ -131,6 +154,69 @@ public sealed class TodaySkeletonViewTests
 
     [Theory]
     [InlineData(360)]
+    [InlineData(1440)]
+    public Task Sync_band_waits_for_the_skeleton_to_leave(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        // O limite da abertura vence antes da primeira leitura: a faixa já é "Sincronizando…", mas o esqueleto fica.
+        var account = new FakeSyncAccount { Activity = SyncActivity.Running };
+        TodayHarnessContext? context = null;
+        var (window, view, page) = await TodayViewHarness.Show(width, c =>
+        {
+            context = c;
+            return Task.CompletedTask;
+        }, account, load: false);
+        context!.Time.Advance(TodaySyncTiming.OpeningLimit);
+        await SettleUntil(window, () => page.SyncBanner == TodaySyncBanner.Syncing);
+        page.IsSkeleton.Should().BeTrue();
+        IsOpen(view).Should().BeFalse();
+
+        // A faixa entra junto com os dados, quando o esqueleto sai.
+        await page.LoadCommand.ExecuteAsync(null);
+        await SettleUntil(window, () => !page.IsSkeleton);
+        IsOpen(view).Should().BeTrue();
+        BandText(view).Text.Should().Be("Sincronizando…");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Sync_band_closes_once_after_reopening() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var account = new FakeSyncAccount { Activity = SyncActivity.Running };
+        TodayHarnessContext? context = null;
+        var (window, view, page) = await TodayViewHarness.Show(360, c =>
+        {
+            context = c;
+            return Task.CompletedTask;
+        }, account);
+        var box = Band(view).FindAncestorOfType<CollapseDecorator>()!;
+        context!.Time.Advance(TodaySyncTiming.OpeningLimit);
+        await SettleUntil(window, () => page.SyncBanner == TodaySyncBanner.Syncing);
+
+        // Fecha; antes de o fechamento acabar, a volta ao app com um ciclo longo a reabre, e ele termina logo.
+        account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Done);
+        await SettleUntil(window, () => page.SyncBanner == TodaySyncBanner.Hidden);
+        var firstClose = DateTime.UtcNow;
+        await Wait(window, TimeSpan.FromMilliseconds(150));
+        page.AppReturned();
+        account.RaiseActivity(SyncActivity.Running);
+        Dispatcher.UIThread.RunJobs();
+        context.Time.Advance(TodaySyncTiming.ReturnThreshold);
+        await SettleUntil(window, () => page.SyncBanner == TodaySyncBanner.Syncing);
+        account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Done);
+        await SettleUntil(window, () => page.SyncBanner == TodaySyncBanner.Hidden);
+        var secondClose = DateTime.UtcNow;
+
+        // Passado o fim do primeiro fechamento, o segundo ainda corre: a faixa continua na árvore até ele acabar.
+        await Wait(window, firstClose + TodayListMotion.Collapse + TimeSpan.FromMilliseconds(50) - DateTime.UtcNow);
+        if (DateTime.UtcNow < secondClose + TodayListMotion.Collapse)
+            box.IsVisible.Should().BeTrue();
+        await Wait(window, secondClose + TodayListMotion.Collapse + TimeSpan.FromMilliseconds(150) - DateTime.UtcNow);
+        box.IsVisible.Should().BeFalse();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(360)]
     [InlineData(900)]
     [InlineData(1440)]
     public Task Sync_band_sits_at_the_top_of_the_list(double width) => HeadlessFluent.Session.Dispatch(async () =>
@@ -148,7 +234,7 @@ public sealed class TodaySkeletonViewTests
         await SettleTransitions(window);
         var band = Band(view);
         var card = view.FindControl<Border>("NotificationCard")!;
-        card.IsEffectivelyVisible.Should().BeTrue();
+        IsSeen(card).Should().BeTrue();
 
         if (width < 720)
         {
@@ -191,7 +277,7 @@ public sealed class TodaySkeletonViewTests
         (grid.IsEffectivelyVisible, grid.Opacity).Should().Be((true, 1d));
         // Nenhum esmaecimento: o esqueleto nunca chegou a ser desenhado.
         (grid.Transitions ?? []).Should().BeEmpty();
-        view.FindControl<Border>("NotificationCard")!.IsEffectivelyVisible.Should().BeTrue();
+        IsSeen(view.FindControl<Border>("NotificationCard")!).Should().BeTrue();
         return true;
     }, TestContext.Current.CancellationToken);
 
@@ -211,6 +297,24 @@ public sealed class TodaySkeletonViewTests
         grid.GetBaseValue(Visual.OpacityProperty).GetValueOrDefault().Should().Be(1);
         return true;
     }, TestContext.Current.CancellationToken);
+
+    /// <summary>À vista de fato: visível e sem opacidade zero (no desktop, o cartão guarda o lugar no esqueleto).</summary>
+    private static bool IsSeen(Visual control) => control.IsEffectivelyVisible && control.Opacity > 0;
+
+    private static ScrollViewer PageScroll(TodayView view) => view.FindControl<ScrollViewer>("PageScroll")!;
+
+    /// <summary>Deixa o relógio de verdade andar <paramref name="time"/>, com a interface rodando.</summary>
+    private static async Task Wait(Window window, TimeSpan time)
+    {
+        var until = DateTime.UtcNow + time;
+        while (DateTime.UtcNow < until)
+        {
+            Dispatcher.UIThread.RunJobs();
+            await Task.Delay(10, TestContext.Current.CancellationToken);
+        }
+        Dispatcher.UIThread.RunJobs();
+        window.UpdateLayout();
+    }
 
     private static TodaySkeleton Skeleton(TodayView view) => view.GetVisualDescendants().OfType<TodaySkeleton>().Single();
 
@@ -232,9 +336,13 @@ public sealed class TodaySkeletonViewTests
     private static Control Spinner(TodayView view) =>
         Band(view).GetVisualDescendants().OfType<Control>().Single(c => c.Classes.Contains("sync-spinner"));
 
-    /// <summary>A altura para onde a faixa vai (sem a transição em curso): 1 aberta, 0 fechada.</summary>
+    /// <summary>
+    /// A faixa está à vista e indo para aberta: a altura para onde ela vai (sem a transição em curso) é 1. Dentro de um
+    /// pai escondido (o PageGrid do desktop no esqueleto), ela não está aberta para quem olha.
+    /// </summary>
     private static bool IsOpen(TodayView view) =>
-        Band(view).FindAncestorOfType<CollapseDecorator>()!.GetBaseValue(CollapseDecorator.OpennessProperty).GetValueOrDefault() == 1;
+        Band(view).FindAncestorOfType<CollapseDecorator>() is { IsEffectivelyVisible: true } box
+        && box.GetBaseValue(CollapseDecorator.OpennessProperty).GetValueOrDefault() == 1;
 
     private static async Task WithReminder(TodayHarnessContext c) =>
         await c.GoalService.CreateAsync(new GoalDraft("Ler", Recurrence.Daily, 3, "book", GoalColor.Purple, 120,

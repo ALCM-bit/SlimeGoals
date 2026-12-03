@@ -360,10 +360,19 @@
     <Style Selector="DockPanel.keyboard Border.next-notification">
       <Setter Property="IsVisible" Value="False" />
     </Style>
-    <!-- No esqueleto (spec Abertura e sincronização §4) o cartão de verdade some em todas as formas: no celular o
-         esqueleto desenha um bloco no lugar dele; no desktop o cabeçalho fica só com o título e o sino -->
-    <Style Selector="Border.next-notification.skeleton, Border.today-header-sep.skeleton">
+    <!-- No esqueleto (spec Abertura e sincronização §4) o cartão de verdade some em todas as formas. No celular ele sai
+         do layout, e o esqueleto desenha um bloco no lugar dele. No desktop ele guarda o lugar: o cabeçalho fica com a
+         altura dele, e título e data não pulam quando os dados chegam; transparente, desligado (sem toque nem teclado)
+         e fora da leitura de tela -->
+    <Style Selector="DockPanel.phone Border.next-notification.skeleton">
       <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DockPanel.top Border.next-notification.skeleton, DockPanel.side Border.next-notification.skeleton,
+                     Border.today-header-sep.skeleton">
+      <Setter Property="Opacity" Value="0" />
+      <Setter Property="IsEnabled" Value="False" />
+      <Setter Property="IsHitTestVisible" Value="False" />
+      <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
     </Style>
     <!-- Faixa de sincronização: fechada até a página pedir (shown). Neutra, com o spinner girando; na falha, a cor de
          aviso e sem spinner. O spinner só gira com a faixa aberta: fechada, nada fica animando sem ninguém ver -->
@@ -948,8 +957,10 @@
             <Panel x:Name="SyncBandMainSlot">
               <views:CollapseDecorator x:Name="SyncBandBox" Classes="sync-band-box" IsVisible="False">
                 <Border x:Name="SyncBand" Classes="sync-band">
-                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
-                    <Arc Classes="sync-spinner" StartAngle="0" SweepAngle="270" VerticalAlignment="Center">
+                  <!-- O espaço até o texto é a margem do spinner: sem ele (na falha), o texto começa no padding, como do
+                       outro lado -->
+                  <Grid ColumnDefinitions="Auto,*">
+                    <Arc Classes="sync-spinner" StartAngle="0" SweepAngle="270" VerticalAlignment="Center" Margin="0,0,10,0">
                       <Arc.RenderTransform>
                         <RotateTransform />
                       </Arc.RenderTransform>

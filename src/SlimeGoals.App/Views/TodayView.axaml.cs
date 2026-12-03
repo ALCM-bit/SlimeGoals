@@ -130,7 +130,10 @@ public partial class TodayView : UserControl
     private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(TodayPageViewModel.IsSkeleton) && _page is { IsSkeleton: false })
+        {
             LeaveSkeleton();
+            ApplySyncBand();
+        }
         else if (e.PropertyName == nameof(TodayPageViewModel.SyncBanner))
             ApplySyncBand();
     }
@@ -150,17 +153,22 @@ public partial class TodayView : UserControl
         PageGrid.Opacity = 1;
     }
 
+    // Tira a faixa fechada da árvore quando o fechamento acaba; um só, recomeçado a cada fechamento.
+    private DispatcherTimer? _syncBandClosed;
+
     /// <summary>
-    /// Abre a faixa com o texto e a cor da página, ou a fecha. Fechando, ela guarda o texto e a cor que tinha: o view
-    /// model volta a "Sincronizando…" ao esconder, e o aviso de falha mudaria no meio do fechamento. Fechada de todo, sai
-    /// da árvore de acessibilidade (o texto recortado ainda seria lido).
+    /// Abre a faixa com o texto e a cor da página, ou a fecha. Com o esqueleto na tela ela espera: entra junto com os
+    /// dados, em todas as formas (no desktop ela fica no PageGrid, escondido). Fechando, ela guarda o texto e a cor que
+    /// tinha: o view model volta a "Sincronizando…" ao esconder, e o aviso de falha mudaria no meio do fechamento. Fechada
+    /// de todo, sai da árvore de acessibilidade (o texto recortado ainda seria lido).
     /// </summary>
     private void ApplySyncBand()
     {
         if (_page is null)
             return;
-        if (_page.HasSyncBanner)
+        if (_page is { HasSyncBanner: true, IsSkeleton: false })
         {
+            _syncBandClosed?.Stop();
             SyncBandText.Text = _page.SyncBannerText;
             SyncBand.Classes.Set("failed", _page.IsSyncFailed);
             SyncBandBox.IsVisible = true;
@@ -170,7 +178,17 @@ public partial class TodayView : UserControl
         if (!SyncBandBox.Classes.Contains("shown"))
             return;
         SyncBandBox.Classes.Set("shown", false);
-        DispatcherTimer.RunOnce(() => SyncBandBox.IsVisible = SyncBandBox.Classes.Contains("shown"), TodayListMotion.Collapse);
+        if (_syncBandClosed is null)
+        {
+            _syncBandClosed = new DispatcherTimer { Interval = TodayListMotion.Collapse };
+            _syncBandClosed.Tick += (_, _) =>
+            {
+                _syncBandClosed.Stop();
+                SyncBandBox.IsVisible = false;
+            };
+        }
+        _syncBandClosed.Stop();
+        _syncBandClosed.Start();
     }
 
     /// <summary>

@@ -61,20 +61,22 @@ public sealed class TodayHarnessContext
 /// <summary>
 /// Abre o <see cref="TodayView"/> numa janela headless com os recursos e estilos do app, para os testes de tela
 /// conferirem o Hoje em larguras de celular. Rode dentro de <c>HeadlessFluent.Session.Dispatch</c>. Sem
-/// <c>account</c>, o Hoje não tem conta e o esqueleto sai assim que a janela mostra a página.
+/// <c>account</c>, o Hoje não tem conta e o esqueleto sai assim que a janela mostra a página. Com <c>load</c> falso, a
+/// janela abre antes da primeira leitura (o teste a roda quando quiser).
 /// </summary>
 public static class TodayViewHarness
 {
     private const double Height = 900;
 
     public static async Task<(Window Window, TodayView View, TodayPageViewModel Page)> Show(
-        double width, Func<TodayHarnessContext, Task>? arrange = null, FakeSyncAccount? account = null)
+        double width, Func<TodayHarnessContext, Task>? arrange = null, FakeSyncAccount? account = null, bool load = true)
     {
         var context = new TodayHarnessContext();
         if (arrange is not null)
             await arrange(context);
         var page = context.NewPage(account);
-        await page.LoadCommand.ExecuteAsync(null);
+        if (load)
+            await page.LoadCommand.ExecuteAsync(null);
 
         // O TodayView resolve GoalColorBrush (StaticResource) já no construtor, antes de a janela existir: os conversores
         // vão para os recursos do aplicativo, como no App.axaml.
