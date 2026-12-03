@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -39,7 +40,9 @@ public sealed class TodayPhoneTests
         tiles.Should().HaveCount(3);
         view.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && t.Classes.Contains("stat-label"))
             .Should().BeEmpty();
-        tiles.Select(t => t.GetVisualDescendants().OfType<Control>().Select(AutomationProperties.GetName).FirstOrDefault(n => !string.IsNullOrEmpty(n)))
+        // O nome fica no botão em volta do quadro (▷ e ✓, que trocam a vista) ou dentro dele (a sequência).
+        tiles.Select(t => t.GetLogicalParent<RadioButton>() is { } toggle ? AutomationProperties.GetName(toggle)
+                : t.GetVisualDescendants().OfType<Control>().Select(AutomationProperties.GetName).FirstOrDefault(n => !string.IsNullOrEmpty(n)))
             .Should().Equal("Em andamento", "Concluída", "Sequência: 0 dias");
         tiles.Select(t => t.Bounds.Height).Distinct().Should().ContainSingle();
         tiles.Select(t => t.Bounds.Width).Distinct().Should().ContainSingle();

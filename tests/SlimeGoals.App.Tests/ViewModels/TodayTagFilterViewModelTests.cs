@@ -19,6 +19,12 @@ public class TodayTagFilterViewModelTests
             UpdatedAt = _time.GetUtcNow(), Tags = tags,
         }, 0, false), null, _time, tagColors: new Dictionary<string, GoalColor> { ["estudos"] = GoalColor.Pink });
 
+    private TodayGoalViewModel CardMet(string title, params string[] tags)
+    {
+        var goal = Card(title, tags).Goal;
+        return new(new GoalProgress(goal, 1, true), null, _time);
+    }
+
     private TodayTagFilterViewModel Refreshed(params TodayGoalViewModel[] goals)
     {
         _filter.Refresh(goals);
@@ -161,6 +167,28 @@ public class TodayTagFilterViewModelTests
         _filter.ClearCommand.Execute(null);
         Refreshed(goals);
         revealed.Should().Equal("z", "y,z");
+    }
+
+    [Fact]
+    public void Selection_survives_switching_views_and_counts_only_the_open_view()
+    {
+        var open = Card("a", "x");
+        var done = CardMet("b", "x");
+        var other = Card("c", "y");
+        Refreshed(open, done, other);
+        Toggle("x");
+
+        // A seleção não se perde ao trocar de vista; o resumo conta só os cartões da vista aberta.
+        (_filter.SummaryText, _filter.IsFilteredEmpty).Should().Be(("1 de 2 metas", false));
+        _filter.ShowCompleted = true;
+        (_filter.SummaryText, _filter.IsFilteredEmpty).Should().Be(("1 de 1 metas", false));
+        (open.IsShown, done.IsShown, other.IsShown).Should().Be((false, true, false));
+
+        _filter.ClearCommand.Execute(null);
+        Toggle("y");
+        (_filter.SummaryText, _filter.IsFilteredEmpty).Should().Be(("0 de 1 metas", true));
+        _filter.ShowCompleted = false;
+        (_filter.SummaryText, _filter.IsFilteredEmpty).Should().Be(("1 de 2 metas", false));
     }
 }
 

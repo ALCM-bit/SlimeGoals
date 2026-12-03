@@ -35,8 +35,18 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private ITimer? _minuteTicker;
     private IReadOnlyList<UpcomingReminder> _upcoming = [];
     private SynchronizationContext? _ui;
+    private ActiveTimer? _activeTimer;
     private ActiveTimer? _offscreenTimer;
     private string _offscreenTitle = "";
+
+    // Partida entre as vistas: guardada pelo id da meta, porque cada carga recria os cartões.
+    private readonly Dictionary<Guid, bool> _views = [];
+    private readonly Dictionary<Guid, Departure> _departures = [];
+    private Countdown? _entering;
+    private Countdown? _inProgressPulse;
+    private Countdown? _completedPulse;
+    // A primeira carga depois de voltar à página só registra as vistas: o que mudou fora dela não anima.
+    private bool _settleNextLoad;
 
     public override string Title => "Hoje";
 
@@ -155,7 +165,10 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     [ObservableProperty] public partial bool HasWeekBars { get; set; }
     [ObservableProperty] public partial string? ErrorMessage { get; set; }
 
-    /// <summary>Cronômetro de meta que não está na lista de hoje (ex.: dia inativo): faixa com Parar/Descartar.</summary>
+    /// <summary>
+    /// Cronômetro sem cartão à vista: meta fora da lista de hoje (ex.: dia inativo), cartão na outra vista ou escondido
+    /// pelo filtro de tags. Faixa com Parar/Descartar.
+    /// </summary>
     [ObservableProperty] public partial bool HasOffscreenTimer { get; set; }
     [ObservableProperty] public partial bool IsOffscreenTimerRunning { get; set; }
     [ObservableProperty] public partial string? OffscreenTimerText { get; set; }
@@ -215,13 +228,68 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     public bool IsEmpty => Goals.Count == 0;
     public string EmptyMessage => "Nenhuma meta para hoje. Crie uma em Metas.";
 
-    public override void Activate() => LoadCommand.Execute(null);
+    /// <summary>
+    /// A vista aberta da lista: false, "Em andamento"; true, "Concluídas" (spec Concluídas no Hoje). Quem repassa a vista
+    /// ao filtro; a página sempre abre em "Em andamento".
+    /// </summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsInProgressView), nameof(ListTitle), nameof(ListTitleWide), nameof(ViewEmptyMessage),
+        nameof(HasViewEmptyMessage))]
+    public partial bool ShowCompleted { get; set; }
+
+    partial void OnShowCompletedChanged(bool value)
+    {
+        EndMotion();
+        Filter.ShowCompleted = value;
+    }
+
+    /// <summary>O inverso de <see cref="ShowCompleted"/>, para dois RadioButtons ligados nos dois sentidos.</summary>
+    public bool IsInProgressView
+    {
+        get => !ShowCompleted;
+        set => ShowCompleted = !value;
+    }
+
+    public string ListTitle => ShowCompleted ? "Concluídas hoje" : "Metas de hoje";
+
+    public string ListTitleWide => ShowCompleted ? "Concluídas hoje" : "Suas metas de hoje";
+
+    /// <summary>
+    /// Aviso da vista aberta sem cartões, com o dia tendo metas. Com tags selecionadas e a vista vazia vale o aviso do
+    /// filtro, não este.
+    /// </summary>
+    public string? ViewEmptyMessage => Goals.Count == 0 || Filter.HasSelection || Goals.Any(g => g.ShowsInCompleted == ShowCompleted)
+        ? null
+        : ShowCompleted ? "Nenhuma meta concluída hoje ainda." : "Tudo feito por hoje.";
+
+    public bool HasViewEmptyMessage => ViewEmptyMessage is not null;
+
+    /// <summary>O quadro ▷ pulsa uma vez: uma meta acabou de chegar a "Em andamento".</summary>
+    [ObservableProperty] public partial bool IsInProgressTilePulsing { get; private set; }
+
+    /// <summary>O quadro ✓ pulsa uma vez: uma meta acabou de chegar a "Concluídas".</summary>
+    [ObservableProperty] public partial bool IsCompletedTilePulsing { get; private set; }
+
+    private void RefreshViewEmpty()
+    {
+        OnPropertyChanged(nameof(ViewEmptyMessage));
+        OnPropertyChanged(nameof(HasViewEmptyMessage));
+    }
+
+    /// <summary>Ao voltar para a tela, a lista abre em "Em andamento".</summary>
+    public override void Activate()
+    {
+        ShowCompleted = false;
+        _settleNextLoad = true;
+        LoadCommand.Execute(null);
+    }
 
     /// <summary>Fora do Hoje, o "em X min" do cartão para; a recarga do <see cref="Activate"/> o põe de volta.</summary>
     public override void Deactivate()
     {
         _minuteTicker?.Dispose();
         _minuteTicker = null;
+        EndMotion();
     }
 
     /// <summary>Arquiva as vencidas e monta o instantâneo. Se houver cargas sobrepostas, vale a última.</summary>
@@ -235,6 +303,13 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             // Assina uma vez (a página vive com o app); pode chegar de qualquer thread, recarrega na da interface.
             _subscribed = true;
             changes.Changed += (_, _) => OnUi(() => LoadCommand.Execute(null));
+            Filter.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(TodayTagFilterViewModel.HasSelection))
+                    RefreshViewEmpty();
+            };
+            // Seleção, vista ou recarga mudaram o que está à vista: a faixa do cronômetro acompanha.
+            Filter.Applied += (_, _) => RefreshOffscreenTimer();
             if (account is not null)
                 account.StatusChanged += (_, _) => OnUi(() => _ = RefreshSyncWarningAsync());
         }
@@ -258,8 +333,11 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             // A lista aberta e o editor de um trecho também sobrevivem à recarga, se o registro ainda existir.
             var openChunks = Goals.Where(g => g.IsChunksOpen).Select(g => g.Goal.Id).ToHashSet();
             var chunkDraft = Goals.SelectMany(g => g.Chunks).FirstOrDefault(c => c.IsEditing);
+            var shownBefore = Goals.Where(g => g.IsShown).Select(g => g.Goal.Id).ToHashSet();
             Goals.Clear();
-            foreach (var item in snapshot.Goals)
+            // Em cada vista, a ordem de criação (spec §4): cumprir uma meta não a manda para o fim da lista, e o cartão sai
+            // da vista do lugar em que estava.
+            foreach (var item in snapshot.Goals.OrderBy(g => g.Goal.CreatedAt))
             {
                 var card = new TodayGoalViewModel(item, snapshot.Timer, time,
                     todayCheckins.Where(c => c.GoalId == item.Goal.Id).ToList(), tagColors)
@@ -276,7 +354,13 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 }
                 Goals.Add(card);
             }
+            var arriving = TrackViews(shownBefore, animate: !_settleNextLoad);
+            _settleNextLoad = false;
+            _activeTimer = snapshot.Timer;
+            _offscreenTitle = snapshot.TimerGoal?.Title ?? "meta removida";
             Filter.Refresh(Goals);
+            Enter(arriving.Where(g => g.IsShown).ToList());
+            RefreshViewEmpty();
             var running = Goals.FirstOrDefault(g => g.IsTimerRunning);
             if (draft is not null && running is not null && running.Goal.Id == draft.Goal.Id
                 && (draft.IsSwitchingTask || draft.IsEditingTask
@@ -287,10 +371,6 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 // Com nome gravado, o rascunho só fica à vista no modo de edição.
                 running.IsEditingTask = !draft.IsSwitchingTask && running.TimerTask is not null;
             }
-            var shownInCard = Goals.Any(g => g.IsTimerRunning || g.IsTimerStopped);
-            _offscreenTimer = shownInCard ? null : snapshot.Timer;
-            _offscreenTitle = snapshot.TimerGoal?.Title ?? "meta removida";
-            HasOffscreenTimer = _offscreenTimer is not null;
             FocusBandText = session switch
             {
                 null => null,
@@ -298,9 +378,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 { FinishedAt: not null } => "Pomodoro concluído. Escolha o destino do tempo na aba Tempo.",
                 _ => "Sessão de Pomodoro em andamento.",
             };
-            IsOffscreenTimerRunning = _offscreenTimer is { StoppedAt: null };
-            UpdateOffscreenText();
-            (WeekPercent, InProgress, Completed) = (snapshot.Week.Percent, snapshot.Week.InProgress, snapshot.Week.Completed);
+            WeekPercent = snapshot.Week.Percent;
+            CountViews();
             if (snapshot.Timer is { StoppedAt: null })
                 _ticker = time.CreateTimer(_ => OnUi(Tick), null, TimeSpan.FromSeconds(1), TimeSpan.FromSeconds(1));
             if (running is not null)
@@ -757,6 +836,18 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         UpdateOffscreenText();
     }
 
+    /// <summary>
+    /// A faixa do cronômetro aparece quando nenhum cartão à vista mostra o cronômetro: a meta não está na lista de hoje,
+    /// o cartão está na outra vista ou o filtro de tags o esconde.
+    /// </summary>
+    private void RefreshOffscreenTimer()
+    {
+        _offscreenTimer = Goals.Any(g => g.IsShown && !g.HasNoTimer) ? null : _activeTimer;
+        HasOffscreenTimer = _offscreenTimer is not null;
+        IsOffscreenTimerRunning = _offscreenTimer is { StoppedAt: null };
+        UpdateOffscreenText();
+    }
+
     private void UpdateOffscreenText() => OffscreenTimerText = _offscreenTimer switch
     {
         null => null,
@@ -823,6 +914,207 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private static string LongDate(DateTimeOffset local)
     {
         return Capitalize(local.ToString("dddd, d 'de' MMMM", PtBr));
+    }
+
+    // ---- Partida entre as vistas (spec Concluídas no Hoje §4, "A animação") ----
+
+    /// <summary>Meta saindo de uma vista: a de origem, quando começou e o temporizador da próxima fase.</summary>
+    private sealed record Departure(bool FromCompleted, DateTimeOffset Start, Countdown Countdown);
+
+    /// <summary>
+    /// Compara a vista de cada meta com a da carga anterior. Cartão visível que muda de vista começa a partida; o que
+    /// volta à vista de origem antes do fim cancela a dela, sem pulso. Devolve os que mudaram de vista sem estarem à
+    /// vista: os que chegarem à vista aberta entram crescendo, depois do filtro. Sem <paramref name="animate"/> (a carga
+    /// ao voltar à página), só registra a vista de cada meta. Cartão com cronômetro ligado fica na vista em que estava
+    /// (a de origem, se estava saindo, o que cancela a partida); sem vista anterior, em "Em andamento".
+    /// </summary>
+    private List<TodayGoalViewModel> TrackViews(HashSet<Guid> shownBefore, bool animate)
+    {
+        var arriving = new List<TodayGoalViewModel>();
+        var ids = Goals.Select(g => g.Goal.Id).ToHashSet();
+        foreach (var gone in _departures.Keys.Where(id => !animate || !ids.Contains(id)).ToList())
+            StopDeparture(gone);
+        foreach (var card in Goals)
+        {
+            var id = card.Goal.Id;
+            if (!card.HasNoTimer)
+                card.InCompleted = _departures.TryGetValue(id, out var leaving) ? leaving.FromCompleted
+                    : _views.GetValueOrDefault(id);
+            if (_departures.TryGetValue(id, out var departure))
+            {
+                if (departure.FromCompleted == card.InCompleted)
+                    StopDeparture(id);
+            }
+            else if (animate && _views.TryGetValue(id, out var before) && before != card.InCompleted)
+            {
+                if (shownBefore.Contains(id))
+                    StartDeparture(id, before);
+                else
+                    arriving.Add(card);
+            }
+            ApplyDeparture(card);
+        }
+        _views.Clear();
+        foreach (var card in Goals)
+            _views[card.Goal.Id] = card.InCompleted;
+        return arriving;
+    }
+
+    private void StartDeparture(Guid id, bool fromCompleted)
+    {
+        var departure = new Departure(fromCompleted, time.GetUtcNow(), NewCountdown(() => StepDeparture(id)));
+        _departures[id] = departure;
+        departure.Countdown.Start(TodayListMotion.BarFill + TodayListMotion.Hold);
+    }
+
+    private void StopDeparture(Guid id)
+    {
+        if (_departures.Remove(id, out var departure))
+            departure.Countdown.Stop();
+    }
+
+    /// <summary>
+    /// Passa a partida para a fase do relógio: fechando, depois de barra e pausa; no fim, o cartão vai para a outra
+    /// vista, as contagens mudam e o quadro de destino pulsa.
+    /// </summary>
+    private void StepDeparture(Guid id)
+    {
+        if (!_departures.TryGetValue(id, out var departure))
+            return;
+        var elapsed = time.GetUtcNow() - departure.Start;
+        var untilCollapse = TodayListMotion.BarFill + TodayListMotion.Hold;
+        // O próximo marco pelo relógio: um disparo adiantado não pula a fase de fechar.
+        var next = elapsed < untilCollapse ? untilCollapse - elapsed : TodayListMotion.Departure - elapsed;
+        if (next > TimeSpan.Zero)
+            departure.Countdown.Start(next);
+        else
+            _departures.Remove(id);
+        foreach (var card in Goals.Where(g => g.Goal.Id == id))
+            ApplyDeparture(card);
+        if (next > TimeSpan.Zero)
+            return;
+        RefreshViews();
+        Pulse(!departure.FromCompleted);
+    }
+
+    /// <summary>A fase da partida no cartão (o novo, depois de uma recarga), ou o cartão na vista dele.</summary>
+    private void ApplyDeparture(TodayGoalViewModel card)
+    {
+        if (_departures.TryGetValue(card.Goal.Id, out var departure))
+        {
+            var collapsed = time.GetUtcNow() - departure.Start - (TodayListMotion.BarFill + TodayListMotion.Hold);
+            card.ShowsInCompleted = departure.FromCompleted;
+            card.IsLeaving = true;
+            card.IsCollapsing = collapsed >= TimeSpan.Zero;
+            // Depois da fase: a View lê o quanto já fechou quando o cartão (talvez recriado) entra em "fechando".
+            card.CollapseElapsed = card.IsCollapsing ? collapsed : TimeSpan.Zero;
+        }
+        else
+        {
+            card.ShowsInCompleted = card.InCompleted;
+            card.IsLeaving = card.IsCollapsing = false;
+            card.CollapseElapsed = TimeSpan.Zero;
+        }
+    }
+
+    /// <summary>Cartões que chegaram à vista aberta vindos da outra: entram crescendo, e o quadro dela pulsa.</summary>
+    private void Enter(List<TodayGoalViewModel> arrived)
+    {
+        if (arrived.Count == 0)
+            return;
+        foreach (var card in arrived)
+            card.IsEntering = true;
+        // A entrada vale só para a chegada: depois dela, uma recarga ou um novo modelo do cartão não a repetem.
+        (_entering ??= NewCountdown(() =>
+        {
+            foreach (var card in Goals)
+                card.IsEntering = false;
+        })).Start(TodayListMotion.Collapse);
+        Pulse(ShowCompleted);
+    }
+
+    /// <summary>Pulsa o quadro da vista; um pulso no meio de outro recomeça.</summary>
+    private void Pulse(bool completed)
+    {
+        if (completed)
+        {
+            IsCompletedTilePulsing = false;
+            IsCompletedTilePulsing = true;
+            (_completedPulse ??= NewCountdown(() => IsCompletedTilePulsing = false)).Start(TodayListMotion.Pulse);
+        }
+        else
+        {
+            IsInProgressTilePulsing = false;
+            IsInProgressTilePulsing = true;
+            (_inProgressPulse ??= NewCountdown(() => IsInProgressTilePulsing = false)).Start(TodayListMotion.Pulse);
+        }
+    }
+
+    /// <summary>Troca de vista ou saída da página: as partidas terminam na hora, sem animação nem pulso.</summary>
+    private void EndMotion()
+    {
+        var departing = _departures.Count > 0;
+        foreach (var departure in _departures.Values)
+            departure.Countdown.Stop();
+        _departures.Clear();
+        _entering?.Stop();
+        _inProgressPulse?.Stop();
+        _completedPulse?.Stop();
+        IsInProgressTilePulsing = IsCompletedTilePulsing = false;
+        foreach (var card in Goals)
+        {
+            ApplyDeparture(card);
+            card.IsEntering = false;
+        }
+        if (departing)
+            RefreshViews();
+    }
+
+    /// <summary>Reaplica filtro, contagens e aviso de vista vazia depois que um cartão mudou de vista.</summary>
+    private void RefreshViews()
+    {
+        Filter.Apply();
+        CountViews();
+        RefreshViewEmpty();
+    }
+
+    /// <summary>
+    /// As contagens seguem os cartões de cada vista (cronômetro ligado conta na vista em que o cartão está; o que está
+    /// saindo, na vista de onde sai), não o snapshot da semana.
+    /// </summary>
+    private void CountViews() =>
+        (InProgress, Completed) = (Goals.Count(g => !g.ShowsInCompleted), Goals.Count(g => g.ShowsInCompleted));
+
+    private Countdown NewCountdown(Action done) => new(time, OnUi, done);
+
+    /// <summary>
+    /// Temporizador de um disparo que pode recomeçar, com o fim na thread da interface. O disparo que já estava a caminho
+    /// quando ele recomeçou ou parou não conta.
+    /// </summary>
+    private sealed class Countdown(TimeProvider time, Action<Action> onUi, Action done)
+    {
+        private ITimer? _timer;
+        private int _run;
+
+        public void Start(TimeSpan due)
+        {
+            Stop();
+            var run = _run;
+            _timer = time.CreateTimer(_ => onUi(() =>
+            {
+                if (run != _run)
+                    return;
+                Stop();
+                done();
+            }), null, due, Timeout.InfiniteTimeSpan);
+        }
+
+        public void Stop()
+        {
+            _run++;
+            _timer?.Dispose();
+            _timer = null;
+        }
     }
 
     private void StopTicker()

@@ -26,7 +26,22 @@ public sealed partial class TodayTagFilterViewModel : ObservableObject
 
     [ObservableProperty] public partial bool HasSelection { get; private set; }
 
-    /// <summary>"5 de 9 metas", só com seleção.</summary>
+    /// <summary>
+    /// A vista aberta do Hoje: false, "Em andamento"; true, "Concluídas". O cartão só aparece na vista que mostra
+    /// (<see cref="TodayGoalViewModel.ShowsInCompleted"/>). Os chips e as contagens deles seguem sobre o dia inteiro, para a
+    /// seleção não se perder ao trocar de vista.
+    /// </summary>
+    public bool ShowCompleted
+    {
+        get;
+        set
+        {
+            if (SetProperty(ref field, value))
+                Apply();
+        }
+    }
+
+    /// <summary>"5 de 9 metas" (da vista aberta), só com seleção.</summary>
     [ObservableProperty] public partial string? SummaryText { get; private set; }
 
     /// <summary>Há seleção e nenhum cartão passa por ela.</summary>
@@ -101,15 +116,26 @@ public sealed partial class TodayTagFilterViewModel : ObservableObject
             RevealRequested?.Invoke(this, selected);
     }
 
-    private void Apply()
+    /// <summary>
+    /// Reaplica a vista e a seleção aos cartões. A vista de cada cartão é a que ele mostra
+    /// (<see cref="TodayGoalViewModel.ShowsInCompleted"/>): durante a partida, a de onde está saindo.
+    /// </summary>
+    public void Apply()
     {
         var any = _selected.Count > 0;
         foreach (var goal in _goals)
-            goal.IsShown = !any || goal.Tags.Any(t => _selected.Contains(t.Name));
+            goal.IsShown = goal.ShowsInCompleted == ShowCompleted && (!any || goal.Tags.Any(t => _selected.Contains(t.Name)));
+        var inView = _goals.Count(g => g.ShowsInCompleted == ShowCompleted);
         var shown = _goals.Count(g => g.IsShown);
         IsVisible = Chips.Count > 0;
         HasSelection = any;
-        SummaryText = any ? $"{shown} de {_goals.Count} metas" : null;
+        SummaryText = any ? $"{shown} de {inView} metas" : null;
         IsFilteredEmpty = any && shown == 0;
+        Applied?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>
+    /// Depois de cada aplicação (seleção, vista ou recarga): a página confere se o cartão do cronômetro continua à vista.
+    /// </summary>
+    public event EventHandler? Applied;
 }

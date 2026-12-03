@@ -110,7 +110,7 @@ if (which == "mini")
     RenderMini("mini-focus-paused-hover", () => sample.CreateMiniFocus("Leitura", null, paused: true), hover: true);
     sample.ClearFocus();
 }
-// O filtro de tags do Hoje vem no all e, sozinho, no today-filter
+// O filtro de tags do Hoje (e a vista das concluídas, today-completed) vem no all e, sozinho, no today-filter
 if (which is "all" or "today-filter")
 {
     RenderTodayTags(320, 900);
@@ -523,6 +523,12 @@ void RenderTodayTags(int width, int height)
     shell.CurrentPage = today;
     Pump();
     Capture($"today-filter-idle-{width}.png");
+    // A vista "Concluídas" aberta pelo quadro ✓ (spec Concluidas_no_Hoje_v1 §4); depois, volta a "Em andamento"
+    today.ShowCompleted = true;
+    Pump();
+    Capture($"today-completed-{width}.png");
+    today.ShowCompleted = false;
+    Pump();
     foreach (var name in new[] { "saúde", "estudos" })
         today.Filter.ToggleCommand.Execute(today.Filter.Chips.Single(c => c.Name == name));
     Pump();

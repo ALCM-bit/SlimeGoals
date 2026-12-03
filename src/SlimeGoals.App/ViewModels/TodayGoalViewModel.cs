@@ -36,6 +36,8 @@ public sealed partial class TodayGoalViewModel : ObservableObject
             PanelNote = _timer.Task; // a tarefa vira a nota do registro, e a pessoa pode editar
         }
         TaskInput = TimerTask;
+        InCompleted = IsMet && HasNoTimer;
+        ShowsInCompleted = InCompleted;
         var records = IsDuration ? todayCheckins ?? [] : [];
         HasChunks = records.Count > 0;
         ChunksHeader = $"Hoje · {GoalFormatting.Duration(Math.Max(0, records.Sum(c => c.Amount)))}";
@@ -87,6 +89,35 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     public string ProgressText { get; }
     public double Fraction { get; }
     public bool IsMet { get; }
+
+    /// <summary>
+    /// O cartão pertence à vista "Concluídas". Sem cronômetro, quando a meta está cumprida (mais quantidade que a meta
+    /// continua concluída). Com o cronômetro dele ligado, rodando ou parado à espera de decisão, a página mantém a vista
+    /// em que o cartão estava, para o controle não sumir da mão; sem vista anterior, "Em andamento" (o valor inicial).
+    /// </summary>
+    public bool InCompleted { get; set; }
+
+    // ---- Partida entre as vistas (spec Concluídas no Hoje §4, "A animação") ----
+    /// <summary>
+    /// A vista em que o cartão aparece e é contado: a dele (<see cref="InCompleted"/>) ou, durante a partida, a de onde
+    /// ele está saindo. Quem decide é a página, pela partida guardada pelo id da meta; o filtro e as contagens leem daqui.
+    /// </summary>
+    public bool ShowsInCompleted { get; set; }
+
+    /// <summary>O cartão continua visível na vista de onde está saindo (barra, pausa e fechamento).</summary>
+    [ObservableProperty] public partial bool IsLeaving { get; set; }
+
+    /// <summary>Última fase da partida: a View esmaece o cartão e fecha a altura dele.</summary>
+    [ObservableProperty] public partial bool IsCollapsing { get; set; }
+
+    /// <summary>
+    /// Quanto do fechamento já tinha passado quando o cartão recebeu a fase (zero no começo do fechamento). Um cartão
+    /// recriado por uma recarga no meio do fechamento continua dele, em vez de fechar de uma vez.
+    /// </summary>
+    [ObservableProperty] public partial TimeSpan CollapseElapsed { get; set; }
+
+    /// <summary>O cartão chegou à vista aberta vindo da outra e entra crescendo.</summary>
+    [ObservableProperty] public partial bool IsEntering { get; set; }
 
     // ---- Painel de valor (só tempo; a quantidade usa só −/+) ----
     [ObservableProperty]
