@@ -168,11 +168,28 @@ public class TodayOpeningTests
         page.Shown();
 
         _time.Advance(TodaySyncTiming.OpeningLimit);
-        (page.IsSkeleton, page.SyncBanner).Should().Be((false, TodaySyncBanner.Syncing));
+        // A conta parada no cofre (o chaveiro esperando a senha) não está sincronizando: sem faixa.
+        (page.IsSkeleton, page.SyncBanner).Should().Be((false, TodaySyncBanner.Hidden));
 
         _account.RaiseActivity(SyncActivity.Idle);
 
         page.SyncBanner.Should().Be(TodaySyncBanner.Hidden);
+    }
+
+    [Fact]
+    public async Task Cycle_starting_after_the_limit_shows_the_band_at_once()
+    {
+        _account.Activity = SyncActivity.Starting;
+        var page = NewPage(_account);
+        await page.LoadCommand.ExecuteAsync(null);
+        page.Shown();
+        _time.Advance(TodaySyncTiming.OpeningLimit);
+
+        _account.RaiseActivity(SyncActivity.Running);
+        page.SyncBanner.Should().Be(TodaySyncBanner.Syncing);
+
+        _account.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        page.SyncBanner.Should().Be(TodaySyncBanner.Failed);
     }
 
     [Fact]

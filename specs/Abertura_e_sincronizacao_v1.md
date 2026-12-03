@@ -69,6 +69,7 @@ O limite vale para tudo: a espera da conta iniciando também conta dentro de 1,5
    - **Leitura do banco terminou e não há ciclo a esperar** (sem conta, ou conta parada): mostra os dados.
    - **O ciclo da abertura terminou dentro de 1,5 s:** mostra os dados, já relidos depois do ciclo. A tela mostra o resultado do ciclo, nunca os dados de antes.
    - **Passou 1,5 s:** mostra os dados do aparelho com a faixa "Sincronizando…". Quando o ciclo termina, os dados se atualizam (as barras animam até o valor novo) e a faixa some.
+   - **Passou 1,5 s com a conta ainda iniciando** (o cofre esperando a senha do chaveiro, por exemplo): mostra os dados do aparelho sem a faixa, porque nada está sincronizando. Se o ciclo começar depois, a faixa aparece na hora. Decisão do autor, depois da 0.18.0 ("Sim" à pergunta sobre a faixa com o chaveiro esperando).
 4. A troca do esqueleto para os dados é um esmaecimento curto (~200 ms). *Decisão minha*: responde ao "abrir do nada" sem atrasar nada.
 
 O limite de 1,5 s conta a partir da primeira exibição do Hoje, não do toque no ícone. *Decisão minha*: o tempo antes disso (processo, splash, migração) não depende do app.

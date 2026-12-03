@@ -290,12 +290,15 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         LeaveSkeleton();
     }
 
-    /// <summary>No limite, mostra os dados do aparelho; se o ciclo ainda não terminou, com a faixa.</summary>
+    /// <summary>
+    /// No limite, mostra os dados do aparelho; com um ciclo rodando, com a faixa. A conta ainda iniciando (o cofre
+    /// esperando o chaveiro, por exemplo) não está sincronizando: a faixa só vem se um ciclo começar depois.
+    /// </summary>
     private void OpeningLimitReached()
     {
         _openingLimit = null;
         _openingWait = false;
-        if (account is { Activity: not SyncActivity.Idle })
+        if (account is { Activity: SyncActivity.Running })
             ShowBanner(TodaySyncBanner.Syncing);
         LeaveSkeleton();
     }
@@ -347,7 +350,10 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         if (change.Activity == SyncActivity.Running)
         {
             _sequenceStart ??= now;
-            if (!_followingSequence && now < _returnDeadline)
+            // A abertura passou do limite com a conta ainda iniciando: o ciclo dela começa agora, já atrasado.
+            if (_followingSequence && !_openingWait)
+                ShowBanner(TodaySyncBanner.Syncing);
+            else if (!_followingSequence && now < _returnDeadline)
             {
                 _returnDeadline = null;
                 FollowReturn(TimeSpan.Zero);
