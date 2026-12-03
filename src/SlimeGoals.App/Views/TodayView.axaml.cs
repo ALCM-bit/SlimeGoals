@@ -1,4 +1,7 @@
+using System.ComponentModel;
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -49,12 +52,18 @@ public partial class TodayView : UserControl
         // O cartão da próxima notificação: no desktop, no grupo do sino, centrado com ele (decisão 18); no celular, no
         // começo da rolagem, na largura da página (decisão 25), porque o Hoje rola inteiro abaixo do título (decisão 14).
         // Um cartão só, que troca de pai.
-        Panel host = mode == TodayLayoutMode.Phone ? NotificationSlot : HeaderTools;
-        if (NotificationCard.Parent != host)
-        {
-            (NotificationCard.Parent as Panel)?.Children.Remove(NotificationCard);
-            host.Children.Add(NotificationCard);
-        }
+        MoveTo(NotificationCard, mode == TodayLayoutMode.Phone ? NotificationSlot : HeaderTools);
+        // A faixa de sincronização: no celular, no alto da rolagem, acima do cartão; no desktop, no alto da coluna da
+        // lista (spec Abertura e sincronização §4). Também uma só, que troca de pai.
+        MoveTo(SyncBandBox, mode == TodayLayoutMode.Phone ? SyncBandSlot : SyncBandMainSlot);
+    }
+
+    private static void MoveTo(Control control, Panel host)
+    {
+        if (control.Parent == host)
+            return;
+        (control.Parent as Panel)?.Children.Remove(control);
+        host.Children.Add(control);
     }
 
     private void OnTagStripWheel(object? sender, PointerWheelEventArgs e)
@@ -78,6 +87,90 @@ public partial class TodayView : UserControl
         _filter = (DataContext as TodayPageViewModel)?.Filter;
         if (_filter is not null)
             _filter.RevealRequested += OnRevealRequested;
+        if (IsLoaded)
+            Watch(DataContext as TodayPageViewModel);
+    }
+
+    // A página acompanhada enquanto a View está carregada: o view model vive mais que ela (a View nasce de novo a cada
+    // troca de aba), e a assinatura sai no Unloaded.
+    private TodayPageViewModel? _page;
+    // O esqueleto chegou à tela: a troca pelos dados esmaece. Sem ele, a página entra direto, com opacidade 1.
+    private bool _skeletonDrawn;
+
+    /// <summary>
+    /// A primeira exibição de verdade (spec Abertura e sincronização §4): o Hoje começa a esperar o ciclo da abertura
+    /// daqui. O esqueleto só entra depois do <see cref="TodayPageViewModel.Shown"/>: sem conta, ou com a conta parada,
+    /// ele sai no ato e nunca é desenhado.
+    /// </summary>
+    protected override void OnLoaded(RoutedEventArgs e)
+    {
+        base.OnLoaded(e);
+        Watch(DataContext as TodayPageViewModel);
+    }
+
+    protected override void OnUnloaded(RoutedEventArgs e)
+    {
+        Watch(null);
+        base.OnUnloaded(e);
+    }
+
+    private void Watch(TodayPageViewModel? page)
+    {
+        if (_page is not null)
+            _page.PropertyChanged -= OnPagePropertyChanged;
+        _page = page;
+        if (page is null)
+            return;
+        page.PropertyChanged += OnPagePropertyChanged;
+        page.Shown();
+        _skeletonDrawn = Skeleton.IsVisible = page.IsSkeleton;
+        ApplySyncBand();
+    }
+
+    private void OnPagePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TodayPageViewModel.IsSkeleton) && _page is { IsSkeleton: false })
+            LeaveSkeleton();
+        else if (e.PropertyName == nameof(TodayPageViewModel.SyncBanner))
+            ApplySyncBand();
+    }
+
+    /// <summary>Tira o esqueleto; se ele estava na tela, a página entra esmaecendo (<see cref="TodaySyncTiming.SkeletonFade"/>).</summary>
+    private void LeaveSkeleton()
+    {
+        Skeleton.IsVisible = false;
+        if (!_skeletonDrawn)
+            return;
+        _skeletonDrawn = false;
+        PageGrid.Opacity = 0;
+        PageGrid.Transitions =
+        [
+            new DoubleTransition { Property = OpacityProperty, Duration = TodaySyncTiming.SkeletonFade, Easing = new CubicEaseOut() },
+        ];
+        PageGrid.Opacity = 1;
+    }
+
+    /// <summary>
+    /// Abre a faixa com o texto e a cor da página, ou a fecha. Fechando, ela guarda o texto e a cor que tinha: o view
+    /// model volta a "Sincronizando…" ao esconder, e o aviso de falha mudaria no meio do fechamento. Fechada de todo, sai
+    /// da árvore de acessibilidade (o texto recortado ainda seria lido).
+    /// </summary>
+    private void ApplySyncBand()
+    {
+        if (_page is null)
+            return;
+        if (_page.HasSyncBanner)
+        {
+            SyncBandText.Text = _page.SyncBannerText;
+            SyncBand.Classes.Set("failed", _page.IsSyncFailed);
+            SyncBandBox.IsVisible = true;
+            SyncBandBox.Classes.Set("shown", true);
+            return;
+        }
+        if (!SyncBandBox.Classes.Contains("shown"))
+            return;
+        SyncBandBox.Classes.Set("shown", false);
+        DispatcherTimer.RunOnce(() => SyncBandBox.IsVisible = SyncBandBox.Classes.Contains("shown"), TodayListMotion.Collapse);
     }
 
     /// <summary>

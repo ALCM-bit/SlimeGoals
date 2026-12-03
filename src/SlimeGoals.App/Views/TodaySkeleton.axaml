@@ -1,0 +1,116 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:SlimeGoals.App.Views"
+             x:Class="SlimeGoals.App.Views.TodaySkeleton"
+             AutomationProperties.Name="Carregando" IsHitTestVisible="False">
+  <!-- O esqueleto da primeira exibição do Hoje (spec Abertura e sincronização §4): blocos no lugar e no tamanho dos
+       elementos de cada forma (phone, top ou side, a classe do PageRoot do TodayView), com as mesmas colunas e os mesmos
+       espaços. As alturas são as medidas da página de verdade com três metas; o cabeçalho e a navegação ficam de verdade -->
+  <UserControl.Styles>
+    <Style Selector="Border.sk">
+      <Setter Property="Background" Value="{DynamicResource SkeletonBlock}" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusCard}" />
+      <Setter Property="AutomationProperties.AccessibilityView" Value="Raw" />
+    </Style>
+    <!-- O título da lista: uma barra fina, na altura do texto e com o espaço dele até a lista -->
+    <Style Selector="Border.sk.sk-title">
+      <Setter Property="HorizontalAlignment" Value="Left" />
+      <Setter Property="Width" Value="120" />
+      <Setter Property="Height" Value="14" />
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Margin" Value="0,3,0,13" />
+    </Style>
+    <Style Selector="Grid.sk-top Border.sk.sk-title, Grid.sk-side Border.sk.sk-title">
+      <Setter Property="Width" Value="200" />
+      <Setter Property="Height" Value="18" />
+      <Setter Property="CornerRadius" Value="9" />
+      <Setter Property="Margin" Value="0,4,0,20" />
+    </Style>
+    <!-- Cartão do celular e linha do desktop -->
+    <Style Selector="Border.sk.sk-card">
+      <Setter Property="Height" Value="116" />
+      <Setter Property="Margin" Value="0,0,0,10" />
+    </Style>
+    <Style Selector="Border.sk.sk-row">
+      <Setter Property="Height" Value="86" />
+      <Setter Property="CornerRadius" Value="18" />
+      <Setter Property="Margin" Value="0,0,0,14" />
+    </Style>
+    <!-- Uma forma à vista por vez, a do PageRoot -->
+    <Style Selector="Grid.sk-layout">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DockPanel.phone Grid.sk-phone, DockPanel.top Grid.sk-top, DockPanel.side Grid.sk-side">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <!-- O brilho corre só com o esqueleto na tela: escondido para sempre, a animação para -->
+    <Style Selector="views|TodaySkeleton[IsVisible=True] views|SkeletonGleam">
+      <Style.Animations>
+        <Animation Duration="0:0:1.6" IterationCount="Infinite">
+          <KeyFrame Cue="0%">
+            <Setter Property="Phase" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="Phase" Value="1" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
+  </UserControl.Styles>
+
+  <Panel>
+    <!-- Celular: o cartão da próxima notificação, o destaque, os três quadros, o título e três cartões -->
+    <Grid Classes="sk-layout sk-phone" ColumnDefinitions="*">
+      <StackPanel>
+        <Border Classes="sk sk-notification" Height="70" CornerRadius="18" Margin="0,0,0,16" />
+        <Border Classes="sk" Height="181" Margin="0,0,0,16" />
+        <UniformGrid Columns="3" ColumnSpacing="12" Margin="0,0,0,16">
+          <Border Classes="sk" Height="56" />
+          <Border Classes="sk" Height="56" />
+          <Border Classes="sk" Height="56" />
+        </UniformGrid>
+        <Border Classes="sk sk-title" />
+        <Border Classes="sk sk-card" />
+        <Border Classes="sk sk-card" />
+        <Border Classes="sk sk-card" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Topo: o destaque e os dois quadros lado a lado (2*,3*), na altura do destaque; o título e três linhas -->
+    <Grid Classes="sk-layout sk-top" ColumnDefinitions="*">
+      <StackPanel>
+        <Grid ColumnDefinitions="2*,3*" ColumnSpacing="12" Margin="0,0,0,16">
+          <Border Classes="sk" Height="106" />
+          <UniformGrid Grid.Column="1" Columns="2" ColumnSpacing="12">
+            <Border Classes="sk" Height="106" />
+            <Border Classes="sk" Height="106" />
+          </UniformGrid>
+        </Grid>
+        <Border Classes="sk sk-title" />
+        <Border Classes="sk sk-row" />
+        <Border Classes="sk sk-row" />
+        <Border Classes="sk sk-row" />
+      </StackPanel>
+    </Grid>
+
+    <!-- Lado: o título e três linhas à esquerda; na coluna de 320, o destaque, os dois quadros e "Esta semana" -->
+    <Grid Classes="sk-layout sk-side" ColumnDefinitions="*,320" ColumnSpacing="16">
+      <StackPanel>
+        <Border Classes="sk sk-title" />
+        <Border Classes="sk sk-row" />
+        <Border Classes="sk sk-row" />
+        <Border Classes="sk sk-row" />
+      </StackPanel>
+      <StackPanel Grid.Column="1" Spacing="12">
+        <Border Classes="sk" Height="164" />
+        <UniformGrid Columns="2" ColumnSpacing="12">
+          <Border Classes="sk" Height="56" />
+          <Border Classes="sk" Height="56" />
+        </UniformGrid>
+        <Border Classes="sk" Height="193" />
+      </StackPanel>
+    </Grid>
+
+    <views:SkeletonGleam Color="{DynamicResource SkeletonGleamColor}" />
+  </Panel>
+</UserControl>

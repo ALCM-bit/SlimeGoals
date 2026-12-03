@@ -360,6 +360,59 @@
     <Style Selector="DockPanel.keyboard Border.next-notification">
       <Setter Property="IsVisible" Value="False" />
     </Style>
+    <!-- No esqueleto (spec Abertura e sincronização §4) o cartão de verdade some em todas as formas: no celular o
+         esqueleto desenha um bloco no lugar dele; no desktop o cabeçalho fica só com o título e o sino -->
+    <Style Selector="Border.next-notification.skeleton, Border.today-header-sep.skeleton">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <!-- Faixa de sincronização: fechada até a página pedir (shown). Neutra, com o spinner girando; na falha, a cor de
+         aviso e sem spinner. O spinner só gira com a faixa aberta: fechada, nada fica animando sem ninguém ver -->
+    <Style Selector="views|CollapseDecorator.sync-band-box">
+      <Setter Property="Openness" Value="0" />
+    </Style>
+    <Style Selector="views|CollapseDecorator.sync-band-box.shown">
+      <Setter Property="Openness" Value="1" />
+    </Style>
+    <Style Selector="Border.sync-band">
+      <Setter Property="Background" Value="{DynamicResource Surface}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+      <Setter Property="BorderThickness" Value="1" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+      <Setter Property="Padding" Value="14,10" />
+      <Setter Property="Margin" Value="0,0,0,12" />
+    </Style>
+    <Style Selector="Border.sync-band.failed">
+      <Setter Property="Background" Value="{DynamicResource GoalAmberBg}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource GoalAmberBg}" />
+    </Style>
+    <Style Selector="TextBlock.sync-band-text">
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    </Style>
+    <Style Selector="Border.sync-band.failed TextBlock.sync-band-text">
+      <Setter Property="Foreground" Value="{DynamicResource Warning}" />
+    </Style>
+    <Style Selector="Arc.sync-spinner">
+      <Setter Property="Width" Value="16" />
+      <Setter Property="Height" Value="16" />
+      <Setter Property="Stroke" Value="{DynamicResource Primary}" />
+      <Setter Property="StrokeThickness" Value="2" />
+      <Setter Property="StrokeLineCap" Value="Round" />
+    </Style>
+    <Style Selector="Border.sync-band.failed Arc.sync-spinner">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="views|CollapseDecorator.sync-band-box.shown Border.sync-band:not(.failed) Arc.sync-spinner">
+      <Style.Animations>
+        <Animation Duration="0:0:0.9" IterationCount="Infinite">
+          <KeyFrame Cue="0%">
+            <Setter Property="RotateTransform.Angle" Value="0" />
+          </KeyFrame>
+          <KeyFrame Cue="100%">
+            <Setter Property="RotateTransform.Angle" Value="360" />
+          </KeyFrame>
+        </Animation>
+      </Style.Animations>
+    </Style>
     <!-- No desktop o título da meta para em 200 px; no celular ele usa o que sobra no cartão e termina em reticências -->
     <Style Selector="TextBlock.next-notification-title">
       <Setter Property="MaxWidth" Value="200" />
@@ -717,9 +770,10 @@
             </Panel>
           </Button>
         </Panel>
-        <Border Classes="today-header-sep" Classes.shown="{Binding ShowNotificationCard}" />
+        <Border Classes="today-header-sep" Classes.shown="{Binding ShowNotificationCard}" Classes.skeleton="{Binding IsSkeleton}" />
         <!-- Com a pausa, o mesmo cartão diz "Lembretes pausados" e troca o "em X min" por "Retomar" (decisões 21 e 25) -->
-        <Border x:Name="NotificationCard" Classes="next-notification" Classes.shown="{Binding ShowNotificationCard}">
+        <Border x:Name="NotificationCard" Classes="next-notification" Classes.shown="{Binding ShowNotificationCard}"
+                Classes.skeleton="{Binding IsSkeleton}">
           <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
             <Viewbox Width="20" Height="20" VerticalAlignment="Center">
               <Canvas Width="24" Height="24">
@@ -753,15 +807,19 @@
 
     <!-- Abaixo do título a página rola inteira (decisão 14 da interface no Android): presos, o destaque, os blocos,
          as faixas e o filtro deixavam uns 300 px para os cartões no celular -->
-    <ScrollViewer Classes="page">
+    <ScrollViewer x:Name="PageScroll" Classes="page">
       <!-- Grade, e não StackPanel: com a lista curta, a linha "*" dá à PageGrid a altura da janela, como antes da vaga;
            o StackPanel daria só a desejada, e o arredondamento descia o conteúdo do desktop em 1 px -->
-      <Grid RowDefinitions="Auto,*">
+      <Grid RowDefinitions="Auto,Auto,*">
+        <!-- Celular: a faixa de sincronização no alto da rolagem, acima do cartão da próxima notificação (spec Abertura e
+             sincronização §4); o code-behind a põe aqui. No desktop ela fica no alto da coluna da lista -->
+        <Panel x:Name="SyncBandSlot" />
         <!-- Celular: o cartão da próxima notificação, primeiro item da rolagem, logo abaixo do título (decisão 25); o
              code-behind o põe aqui. No desktop a vaga fica vazia e o cartão fica no cabeçalho, ao lado do sino -->
-        <Panel x:Name="NotificationSlot" />
-        <!-- Colunas postas pelo code-behind conforme a forma: "*" ou, com o resumo ao lado, "*,320" -->
-        <Grid x:Name="PageGrid" Grid.Row="1" Classes="today-page" RowDefinitions="Auto,Auto">
+        <Panel x:Name="NotificationSlot" Grid.Row="1" />
+        <!-- Colunas postas pelo code-behind conforme a forma: "*" ou, com o resumo ao lado, "*,320". Na primeira exibição,
+             o esqueleto fica no lugar dela (o code-behind o mostra e esconde) -->
+        <Grid x:Name="PageGrid" Grid.Row="2" Classes="today-page" RowDefinitions="Auto,Auto" IsVisible="{Binding !IsSkeleton}">
           <!-- Resumo: destaque, blocos e "Esta semana"; o lugar de cada um vem dos estilos acima -->
           <Grid x:Name="Summary" Classes="today-summary" RowDefinitions="Auto,Auto">
             <!-- Cartão de destaque: progresso da semana e mascote -->
@@ -884,6 +942,25 @@
           </Grid>
 
           <StackPanel Classes="today-main">
+            <!-- A faixa de sincronização (spec Abertura e sincronização §4): abre e fecha a altura. O code-behind a troca de
+                 lugar com a forma e põe o texto e a cor; fechando, ela guarda os da última vez, e o aviso de falha não volta
+                 a dizer "Sincronizando…" enquanto some. Informativa, sem botão -->
+            <Panel x:Name="SyncBandMainSlot">
+              <views:CollapseDecorator x:Name="SyncBandBox" Classes="sync-band-box" IsVisible="False">
+                <Border x:Name="SyncBand" Classes="sync-band">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                    <Arc Classes="sync-spinner" StartAngle="0" SweepAngle="270" VerticalAlignment="Center">
+                      <Arc.RenderTransform>
+                        <RotateTransform />
+                      </Arc.RenderTransform>
+                    </Arc>
+                    <TextBlock x:Name="SyncBandText" Grid.Column="1" Classes="sync-band-text" TextWrapping="Wrap"
+                               VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                  </Grid>
+                </Border>
+              </views:CollapseDecorator>
+            </Panel>
+
             <Border Classes="warning-band" Margin="0,0,0,12"
                     IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
               <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
@@ -1024,6 +1101,7 @@
             </StackPanel>
           </StackPanel>
         </Grid>
+        <views:TodaySkeleton x:Name="Skeleton" Grid.Row="2" IsVisible="False" />
       </Grid>
     </ScrollViewer>
   </DockPanel>

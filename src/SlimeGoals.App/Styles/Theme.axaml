@@ -78,6 +78,11 @@
   <SolidColorBrush x:Key="GoalGreenBg" Color="#1E3B33" />
   <SolidColorBrush x:Key="GoalGreenFg" Color="#7FD1AE" />
 
+  <!-- Esqueleto do Hoje (spec Abertura e sincronização §4): blocos um tom acima dos cartões, para aparecerem no fundo
+       escuro, e o brilho que corre sobre eles -->
+  <SolidColorBrush x:Key="SkeletonBlock" Color="#1F1B2B" />
+  <Color x:Key="SkeletonGleamColor">#14FFFFFF</Color>
+
   <!-- Forma -->
   <CornerRadius x:Key="RadiusControl">14</CornerRadius>
   <CornerRadius x:Key="RadiusCard">22</CornerRadius>

@@ -6,11 +6,13 @@ using Avalonia.Threading;
 using Microsoft.Extensions.Time.Testing;
 using SlimeGoals.App.Converters;
 using SlimeGoals.App.Hosting;
+using SlimeGoals.App.Tests.Account;
 using SlimeGoals.App.ViewModels;
 using SlimeGoals.App.Views;
 using SlimeGoals.App.Goals;
 using SlimeGoals.Core.Domain;
 using SlimeGoals.Core.Services;
+using SlimeGoals.Sync;
 using SlimeGoals.Testing;
 
 namespace SlimeGoals.App.Tests.Support;
@@ -47,30 +49,31 @@ public sealed class TodayHarnessContext
     public GoalService GoalService { get; }
     public CheckinService CheckinService { get; }
 
-    internal TodayPageViewModel NewPage() => new(
+    internal TodayPageViewModel NewPage(ISyncAccount? account = null) => new(
         new ProgressService(Goals, Checkins, Timers, Time), CheckinService,
         new TimerService(Goals, Timers, CheckinService, Time), GoalService, Time,
         new ReminderService(Goals, Checkins, Timers, new InMemoryReminderLogRepository(), new FakeNotificationService(),
             new ReminderFormatter(), Time, Pause),
         Changes, Pause, new ReportService(Goals, Checkins, new InMemoryReminderLogRepository(), Time),
-        PlatformCapabilities.Android, tags: new TagService(Tags, Goals, Time));
+        PlatformCapabilities.Android, account: account, tags: new TagService(Tags, Goals, Time));
 }
 
 /// <summary>
 /// Abre o <see cref="TodayView"/> numa janela headless com os recursos e estilos do app, para os testes de tela
-/// conferirem o Hoje em larguras de celular. Rode dentro de <c>HeadlessFluent.Session.Dispatch</c>.
+/// conferirem o Hoje em larguras de celular. Rode dentro de <c>HeadlessFluent.Session.Dispatch</c>. Sem
+/// <c>account</c>, o Hoje não tem conta e o esqueleto sai assim que a janela mostra a página.
 /// </summary>
 public static class TodayViewHarness
 {
     private const double Height = 900;
 
     public static async Task<(Window Window, TodayView View, TodayPageViewModel Page)> Show(
-        double width, Func<TodayHarnessContext, Task>? arrange = null)
+        double width, Func<TodayHarnessContext, Task>? arrange = null, FakeSyncAccount? account = null)
     {
         var context = new TodayHarnessContext();
         if (arrange is not null)
             await arrange(context);
-        var page = context.NewPage();
+        var page = context.NewPage(account);
         await page.LoadCommand.ExecuteAsync(null);
 
         // O TodayView resolve GoalColorBrush (StaticResource) já no construtor, antes de a janela existir: os conversores

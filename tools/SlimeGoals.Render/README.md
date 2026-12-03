@@ -5,7 +5,7 @@ Ferramenta de desenvolvimento que renderiza as telas do app sem janela (Avalonia
 ## Uso
 
 ```
-dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|wide|sidebar]
+dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|wide|sidebar|loading]
 ```
 
 ```
@@ -26,6 +26,14 @@ O modo `today-filter` (também incluído no `all`) grava o Hoje com o filtro de 
 O modo `wide` grava o Hoje numa janela larga, a 1440×900, 1920×1080 e 2544×1358 (`today-wide-<largura>.png`), na `MainWindow` de verdade, com o zoom das janelas grandes (`UiScale`: 1,125×, 1,35× e 1,7×): as metas em linhas e o resumo, com "Esta semana", na coluna da direita (decisão 16). O `desktop` (1100×720) mostra a outra forma do desktop, com o destaque e os blocos numa faixa acima das linhas.
 
 O modo `sidebar` grava a barra lateral aberta e recolhida (decisão 23), no Hoje e nas Metas, a 1100×720 e 1280×800 (`sidebar-<open|collapsed>-<today|goals>-<largura>.png`). A 1100 px, recolhida, o Hoje já mostra o resumo na coluna da direita.
+
+O modo `loading` grava a abertura do Hoje com a conta sincronizando (spec Abertura e sincronização §4), sobre a `SampleAccount` com `Activity = Running`, numa janela 360×800 (celular), 900×720 (forma do topo) e 1440×900 (resumo ao lado). O limite de 1,5 s da espera corre no relógio de verdade:
+
+- `today-skeleton-<largura>.png` (360, 900 e 1440): o esqueleto, logo depois de o Hoje aparecer; só o título e o sino são de verdade. A 360 px, também `today-skeleton-gleam-360.png`, meio segundo antes, com o brilho em outro ponto (as duas juntas mostram que ele corre);
+- `today-sync-<largura>.png` (360 e 1440): passado o limite, os dados do aparelho com a faixa "Sincronizando…" no alto da lista (no celular, acima do cartão da próxima notificação);
+- `today-sync-failed-<largura>.png` (360 e 1440): o ciclo terminou com falha, e a faixa vira o aviso "Não deu para sincronizar agora", na cor de aviso e sem o spinner.
+
+Uma máquina lenta pode passar do limite antes da captura do esqueleto: a ferramenta avisa no terminal.
 
 O modo `account` grava a seção "Sincronização" de Configurações sobre uma conta falsa (`SampleAccount`, em `Sample.cs`: nenhuma rede, códigos de mentira), a 320×1400, 360×1400, 900×800 e 1100×800, como `account-<tela>-<largura>.png`:
 

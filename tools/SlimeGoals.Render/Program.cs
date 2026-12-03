@@ -18,9 +18,9 @@ using SlimeGoals.Sync;
 using ScrollViewer = Avalonia.Controls.ScrollViewer;
 using Window = Avalonia.Controls.Window;
 
-if (args.Length < 1 || args.Length > 2 || (args.Length == 2 && args[1] is not ("phone" or "desktop" or "all" or "mascot" or "narrow" or "time" or "account" or "mini" or "sync-warning" or "today-filter" or "wide" or "seed" or "sidebar")))
+if (args.Length < 1 || args.Length > 2 || (args.Length == 2 && args[1] is not ("phone" or "desktop" or "all" or "mascot" or "narrow" or "time" or "account" or "mini" or "sync-warning" or "today-filter" or "wide" or "seed" or "sidebar" or "loading")))
 {
-    Console.Error.WriteLine("Uso: dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|wide]");
+    Console.Error.WriteLine("Uso: dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|wide|sidebar|loading]");
     Console.Error.WriteLine("     dotnet run --project tools/SlimeGoals.Render -- <XDG_DATA_HOME de desenvolvimento> seed");
     return 1;
 }
@@ -126,6 +126,12 @@ if (which == "sync-warning")
     RenderSyncWarning(360, 700, true);
     RenderSyncWarning(412, 915, true);
     RenderSyncWarning(1100, 720, false);
+}
+if (which == "loading")
+{
+    RenderLoading(360, 800, true);
+    RenderLoading(900, 720, false);
+    RenderLoading(1440, 900, false);
 }
 if (which == "account")
 {
@@ -234,6 +240,60 @@ void RenderAccount(int width, int height)
         }
         Console.WriteLine(path);
         window.Close();
+    }
+}
+
+// A abertura com a conta sincronizando (spec Abertura e sincronização §4): o esqueleto logo depois de o Hoje aparecer
+// (a 360 px também meio segundo antes, com o brilho em outro ponto); passado o limite de 1,5 s (relógio de verdade), os dados do aparelho com
+// a faixa "Sincronizando…" e, com o ciclo que falha, o aviso. A 900 px só o esqueleto: a forma do topo não muda a faixa.
+void RenderLoading(int width, int height, bool phone)
+{
+    var syncing = new SampleAccount
+    {
+        Status = new AccountStatus(AccountState.SignedIn, "ana@exemplo.com", new Uri("https://sync.exemplo.com/"),
+            DateTimeOffset.UtcNow.AddMinutes(-20), 0, null),
+        Activity = SyncActivity.Running,
+    };
+    var shell = sample.CreateShell(phone, syncAccount: syncing);
+    var window = new Window { Width = width, Height = height, Content = new ShellView { DataContext = shell } };
+    window.Show();
+    var today = shell.Pages.OfType<TodayPageViewModel>().Single();
+    shell.CurrentPage = today;
+    if (width == 360)
+    {
+        // Meio Pump: o brilho num ponto anterior ao da captura seguinte (o limite de 1,5 s não deixa esperar depois dela)
+        for (var i = 0; i < 10; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(40);
+        }
+        Dispatcher.UIThread.RunJobs();
+        Capture($"today-skeleton-gleam-{width}.png");
+    }
+    Pump();
+    if (!today.IsSkeleton)
+        Console.Error.WriteLine($"Aviso: o esqueleto já tinha saído na captura a {width} px (máquina lenta?).");
+    Capture($"today-skeleton-{width}.png");
+    if (width != 900)
+    {
+        Thread.Sleep(1600);
+        Pump();
+        Capture($"today-sync-{width}.png");
+        syncing.RaiseActivity(SyncActivity.Idle, SyncCycleResult.Failed);
+        Pump();
+        Capture($"today-sync-failed-{width}.png");
+    }
+    window.Close();
+
+    void Capture(string name)
+    {
+        var path = Path.Combine(outDir, name);
+        var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException($"Sem quadro para {name}.");
+        using var stream = File.Create(path);
+#pragma warning disable CS0618 // a sobrecarga nova exige opções de codificação que não importam aqui
+        frame.Save(stream);
+#pragma warning restore CS0618
+        Console.WriteLine(path);
     }
 }
 
