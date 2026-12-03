@@ -255,4 +255,72 @@ public class SyncSchedulerTests
         gate.SetResult(SyncCycleResult.Done);
         _runs.Should().Be(2);
     }
+
+    [Fact]
+    public void Start_reports_running_then_idle_with_the_result()
+    {
+        _results.Enqueue(SyncCycleResult.Failed);
+        using var scheduler = Create();
+        var events = Record(scheduler);
+        scheduler.Start();
+        events.Should().Equal(new SyncRunning(true, null), new SyncRunning(false, SyncCycleResult.Failed));
+        scheduler.IsRunning.Should().BeFalse();
+    }
+
+    [Fact]
+    public void RequestNow_during_a_cycle_reports_one_sequence()
+    {
+        var gate = new TaskCompletionSource<SyncCycleResult>();
+        _override = _ => gate.Task;
+        using var scheduler = Create();
+        var events = Record(scheduler);
+        scheduler.Start();
+        scheduler.IsRunning.Should().BeTrue();
+        scheduler.RequestNow();
+
+        _override = _ => Task.FromResult(SyncCycleResult.Done);
+        gate.SetResult(SyncCycleResult.Done);
+        _runs.Should().Be(2);
+        events.Should().Equal(new SyncRunning(true, null), new SyncRunning(false, SyncCycleResult.Done));
+    }
+
+    [Fact]
+    public void Stop_during_a_cycle_reports_idle_without_result()
+    {
+        var gate = new TaskCompletionSource<SyncCycleResult>();
+        CancellationToken seen = default;
+        _override = ct =>
+        {
+            seen = ct;
+            return gate.Task;
+        };
+        using var scheduler = Create();
+        var events = Record(scheduler);
+        scheduler.Start();
+        scheduler.Stop();
+        gate.SetCanceled(seen);
+
+        events.Last().Should().Be(new SyncRunning(false, null));
+        scheduler.IsRunning.Should().BeFalse();
+    }
+
+    [Fact]
+    public void Background_cycles_also_report()
+    {
+        using var scheduler = Create();
+        var events = Record(scheduler);
+        scheduler.Start();
+        _time.Advance(SyncScheduler.Period);
+
+        events.Should().Equal(
+            new SyncRunning(true, null), new SyncRunning(false, SyncCycleResult.Done),
+            new SyncRunning(true, null), new SyncRunning(false, SyncCycleResult.Done));
+    }
+
+    private static List<SyncRunning> Record(SyncScheduler scheduler)
+    {
+        var events = new List<SyncRunning>();
+        scheduler.RunningChanged += (_, e) => events.Add(e);
+        return events;
+    }
 }

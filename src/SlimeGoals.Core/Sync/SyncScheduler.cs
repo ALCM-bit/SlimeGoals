@@ -4,6 +4,12 @@ using SlimeGoals.Core.Services;
 namespace SlimeGoals.Core.Sync;
 
 /// <summary>
+/// Aviso do agendador: uma sequência de ciclos começou (<paramref name="Result"/> nulo) ou terminou (resultado do
+/// último ciclo, ou nulo se ele foi cancelado ou o agendador parou).
+/// </summary>
+public sealed record SyncRunning(bool IsRunning, SyncCycleResult? Result);
+
+/// <summary>
 /// Decide quando o ciclo de sincronização roda (spec de sincronização §4, "Quando sincroniza"): ao iniciar,
 /// 5 s depois da última mudança, a cada 15 min e sob pedido. Falha espera 30 s, 60 s, 120 s... até 15 min, e um ciclo
 /// pulado (outro segurava o motor) tenta de novo em 5 s. Um temporizador só reprograma o próximo ciclo, e nunca há dois
@@ -27,6 +33,7 @@ public sealed class SyncScheduler : IDisposable
     private int _failures;
     private CancellationTokenSource? _cts;
     private bool _disposed;
+    private bool _isRunning;
 
     public SyncScheduler(Func<CancellationToken, Task<SyncCycleResult>> runCycle, DataChangeNotifier changes, TimeProvider time)
     {
@@ -34,6 +41,22 @@ public sealed class SyncScheduler : IDisposable
         _changes = changes;
         _timer = time.CreateTimer(_ => _ = RunAsync(), null, Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
         _changes.Changed += OnChanged;
+    }
+
+    /// <summary>
+    /// Avisa o começo e o fim de uma sequência de ciclos (rodadas encadeadas contam como uma só). Disparado fora do
+    /// lock, na thread que rodou o ciclo.
+    /// </summary>
+    public event EventHandler<SyncRunning>? RunningChanged;
+
+    /// <summary>Há uma sequência de ciclos em andamento.</summary>
+    public bool IsRunning
+    {
+        get
+        {
+            lock (_lock)
+                return _isRunning;
+        }
     }
 
     /// <summary>Começa a agendar e roda um ciclo agora.</summary>
@@ -116,6 +139,7 @@ public sealed class SyncScheduler : IDisposable
 
     private async Task RunAsync()
     {
+        var reported = false;
         while (true)
         {
             CancellationToken token;
@@ -124,10 +148,16 @@ public sealed class SyncScheduler : IDisposable
                 if (!_started || _cycleRunning)
                     return;
                 _cycleRunning = true;
+                _isRunning = true;
                 _rerunDelay = null;
                 _timer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
                 _cts = new CancellationTokenSource();
                 token = _cts.Token;
+            }
+            if (!reported)
+            {
+                reported = true;
+                RunningChanged?.Invoke(this, new SyncRunning(true, null));
             }
 
             SyncCycleResult? result;
@@ -151,18 +181,25 @@ public sealed class SyncScheduler : IDisposable
                 _cts = null;
                 _cycleRunning = false;
                 if (!_started)
-                    return;
-
-                var next = NextWait(result);
-                if (_rerunDelay is { } rerun)
                 {
-                    if (rerun == TimeSpan.Zero)
-                        continue;
-                    next = rerun < next ? rerun : next;
+                    _isRunning = false;
+                    result = null;
                 }
-                _timer.Change(next, Timeout.InfiniteTimeSpan);
-                return;
+                else
+                {
+                    var next = NextWait(result);
+                    if (_rerunDelay is { } rerun)
+                    {
+                        if (rerun == TimeSpan.Zero)
+                            continue;
+                        next = rerun < next ? rerun : next;
+                    }
+                    _timer.Change(next, Timeout.InfiniteTimeSpan);
+                    _isRunning = false;
+                }
             }
+            RunningChanged?.Invoke(this, new SyncRunning(false, result));
+            return;
         }
     }
 
