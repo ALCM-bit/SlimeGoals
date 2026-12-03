@@ -10,6 +10,7 @@ using SlimeGoals.Core.Diagnostics;
 using SlimeGoals.Core;
 using SlimeGoals.Core.Domain;
 using SlimeGoals.Core.Services;
+using SlimeGoals.Core.Sync;
 using SlimeGoals.Core.Validation;
 using SlimeGoals.Sync;
 
@@ -230,6 +231,103 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(ViewEmptyMessage), nameof(HasViewEmptyMessage))]
     public partial bool HasLoaded { get; private set; }
 
+    partial void OnHasLoadedChanged(bool value) => LeaveSkeleton();
+
+    /// <summary>
+    /// A primeira exibição do Hoje mostra o esqueleto no lugar dos dados (spec Abertura e sincronização §4). Ele sai uma
+    /// vez só, quando a página já foi exibida, tem a primeira leitura e não espera mais o ciclo da abertura; recargas,
+    /// troca de vista e novas exibições não o trazem de volta.
+    /// </summary>
+    [ObservableProperty] public partial bool IsSkeleton { get; private set; } = true;
+
+    /// <summary>A faixa de sincronização no alto da lista: escondida, "Sincronizando…" ou o aviso de falha.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasSyncBanner), nameof(IsSyncFailed), nameof(SyncBannerText))]
+    public partial TodaySyncBanner SyncBanner { get; private set; }
+
+    public bool HasSyncBanner => SyncBanner != TodaySyncBanner.Hidden;
+
+    public bool IsSyncFailed => SyncBanner == TodaySyncBanner.Failed;
+
+    /// <summary>Escondida, a faixa guarda o texto de "Sincronizando…": a View fecha a altura sem trocar o texto.</summary>
+    public string SyncBannerText => IsSyncFailed ? "Não deu para sincronizar agora" : "Sincronizando…";
+
+    // A primeira exibição já aconteceu; as seguintes (cada Loaded da View) não contam.
+    private bool _shown;
+    // O esqueleto segura a tela pelo ciclo da abertura, até ele terminar (e os dados serem relidos) ou o limite vencer.
+    private bool _openingWait;
+    // A sequência de ciclos em curso é a da abertura: o fim dela decide a faixa. Ciclos de fundo não mexem nela.
+    private bool _followingSequence;
+    private Countdown? _openingLimit;
+
+    /// <summary>
+    /// A página ficou de fato visível na janela; a View chama a cada Loaded, mas só a primeira conta. Com a conta
+    /// iniciando ou num ciclo, espera por ele até <see cref="TodaySyncTiming.OpeningLimit"/>.
+    /// </summary>
+    public void Shown()
+    {
+        if (_shown)
+            return;
+        _shown = true;
+        if (account is not null && account.Activity != SyncActivity.Idle)
+        {
+            _openingWait = _followingSequence = true;
+            (_openingLimit = NewCountdown(OpeningLimitReached)).Start(TodaySyncTiming.OpeningLimit);
+        }
+        LeaveSkeleton();
+    }
+
+    /// <summary>No limite, mostra os dados do aparelho; se o ciclo ainda não terminou, com a faixa.</summary>
+    private void OpeningLimitReached()
+    {
+        _openingLimit = null;
+        _openingWait = false;
+        if (account is { Activity: not SyncActivity.Idle })
+            SyncBanner = TodaySyncBanner.Syncing;
+        LeaveSkeleton();
+    }
+
+    /// <summary>A conta mudou de atividade (já na thread da interface). Só o fim da sequência acompanhada interessa.</summary>
+    private void OnActivityChanged(SyncActivityChange change)
+    {
+        if (change.Activity != SyncActivity.Idle || !_followingSequence)
+            return;
+        _followingSequence = false;
+        if (_openingWait)
+            _ = EndOpeningWaitAsync(change.Result);
+        else
+            SyncBanner = BannerAfter(change.Result);
+    }
+
+    /// <summary>O ciclo da abertura terminou dentro do limite: relê o banco e só então mostra os dados, já os do ciclo.</summary>
+    private async Task EndOpeningWaitAsync(SyncCycleResult? result)
+    {
+        _openingLimit?.Stop();
+        _openingLimit = null;
+        try
+        {
+            // A espera continua durante a releitura: uma leitura mais antiga que termine agora não tira o esqueleto.
+            await LoadCommand.ExecuteAsync(null);
+        }
+        finally
+        {
+            // Nem uma releitura cancelada prende a tela no esqueleto.
+            _openingWait = false;
+            SyncBanner = BannerAfter(result);
+            LeaveSkeleton();
+        }
+    }
+
+    /// <summary>O fim da sequência acompanhada: o aviso, se ela falhou; senão, a faixa some.</summary>
+    private static TodaySyncBanner BannerAfter(SyncCycleResult? result) =>
+        result == SyncCycleResult.Failed ? TodaySyncBanner.Failed : TodaySyncBanner.Hidden;
+
+    private void LeaveSkeleton()
+    {
+        if (IsSkeleton && _shown && HasLoaded && !_openingWait)
+            IsSkeleton = false;
+    }
+
     public bool IsEmpty => HasLoaded && Goals.Count == 0;
     public string EmptyMessage => "Nenhuma meta para hoje. Crie uma em Metas.";
 
@@ -316,7 +414,10 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             // Seleção, vista ou recarga mudaram o que está à vista: a faixa do cronômetro acompanha.
             Filter.Applied += (_, _) => RefreshOffscreenTimer();
             if (account is not null)
+            {
                 account.StatusChanged += (_, _) => OnUi(() => _ = RefreshSyncWarningAsync());
+                account.ActivityChanged += (_, change) => OnUi(() => OnActivityChanged(change));
+            }
         }
         var version = ++_loadVersion;
         ErrorMessage = null;
@@ -1131,6 +1232,9 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         _ticker = null;
     }
 }
+
+/// <summary>A faixa de sincronização do Hoje: escondida, "Sincronizando…" ou o aviso de falha.</summary>
+public enum TodaySyncBanner { Hidden, Syncing, Failed }
 
 /// <summary>Barra de um dia em "Esta semana": rótulo ("Seg"), altura em px e se é hoje.</summary>
 public sealed record TodayWeekBarViewModel(string Label, double BarHeight, bool IsToday);
