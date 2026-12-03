@@ -169,12 +169,16 @@ public sealed class TodaySkeletonViewTests
         await SettleUntil(window, () => page.SyncBanner == TodaySyncBanner.Syncing);
         page.IsSkeleton.Should().BeTrue();
         IsOpen(view).Should().BeFalse();
+        // No desktop a faixa fica no PageGrid, escondido: IsOpen é falso de qualquer jeito. A caixa em si é que não abre.
+        IsShown(view).Should().BeFalse();
 
         // A faixa entra junto com os dados, quando o esqueleto sai.
         await page.LoadCommand.ExecuteAsync(null);
         await SettleUntil(window, () => !page.IsSkeleton);
-        IsOpen(view).Should().BeTrue();
+        IsShown(view).Should().BeTrue();
         BandText(view).Text.Should().Be("Sincronizando…");
+        if (width < 1000)
+            IsOpen(view).Should().BeTrue();
         return true;
     }, TestContext.Current.CancellationToken);
 
@@ -340,6 +344,10 @@ public sealed class TodaySkeletonViewTests
     /// A faixa está à vista e indo para aberta: a altura para onde ela vai (sem a transição em curso) é 1. Dentro de um
     /// pai escondido (o PageGrid do desktop no esqueleto), ela não está aberta para quem olha.
     /// </summary>
+    // A caixa da faixa foi aberta (classe "shown"), esteja ou não à vista: no desktop o pai fica escondido.
+    private static bool IsShown(TodayView view) =>
+        Band(view).FindAncestorOfType<CollapseDecorator>()!.Classes.Contains("shown");
+
     private static bool IsOpen(TodayView view) =>
         Band(view).FindAncestorOfType<CollapseDecorator>() is { IsEffectivelyVisible: true } box
         && box.GetBaseValue(CollapseDecorator.OpennessProperty).GetValueOrDefault() == 1;
