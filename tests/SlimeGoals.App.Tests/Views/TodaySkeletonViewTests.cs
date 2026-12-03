@@ -340,14 +340,14 @@ public sealed class TodaySkeletonViewTests
     private static Control Spinner(TodayView view) =>
         Band(view).GetVisualDescendants().OfType<Control>().Single(c => c.Classes.Contains("sync-spinner"));
 
+    /// <summary>A caixa da faixa foi aberta (classe "shown"), esteja ou não à vista: no desktop o pai fica escondido.</summary>
+    private static bool IsShown(TodayView view) =>
+        Band(view).FindAncestorOfType<CollapseDecorator>()!.Classes.Contains("shown");
+
     /// <summary>
     /// A faixa está à vista e indo para aberta: a altura para onde ela vai (sem a transição em curso) é 1. Dentro de um
     /// pai escondido (o PageGrid do desktop no esqueleto), ela não está aberta para quem olha.
     /// </summary>
-    // A caixa da faixa foi aberta (classe "shown"), esteja ou não à vista: no desktop o pai fica escondido.
-    private static bool IsShown(TodayView view) =>
-        Band(view).FindAncestorOfType<CollapseDecorator>()!.Classes.Contains("shown");
-
     private static bool IsOpen(TodayView view) =>
         Band(view).FindAncestorOfType<CollapseDecorator>() is { IsEffectivelyVisible: true } box
         && box.GetBaseValue(CollapseDecorator.OpennessProperty).GetValueOrDefault() == 1;
