@@ -439,4 +439,16 @@ public class GoalsPageViewModelTests
         _changes.NotifyChanged();
         editor.Tags.Chips.Select(c => c.Name).Should().Equal("casa", "longe");
     }
+
+    [Fact]
+    public async Task Empty_message_waits_for_the_first_load()
+    {
+        _vm.HasLoaded.Should().BeFalse();
+        _vm.IsEmpty.Should().BeFalse();
+
+        await _vm.LoadCommand.ExecuteAsync(null);
+
+        _vm.HasLoaded.Should().BeTrue();
+        _vm.IsEmpty.Should().BeTrue();
+    }
 }

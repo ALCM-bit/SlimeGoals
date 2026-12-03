@@ -227,4 +227,18 @@ public class ReportsPageViewModelTests
         public Task<IReadOnlyList<Goal>> ListAsync(bool includeArchived, CancellationToken ct = default) =>
             throw new InvalidOperationException();
     }
+
+    [Fact]
+    public async Task Empty_message_waits_for_the_first_load()
+    {
+        var page = NewPage(_goals, _checkins, _log, _time, _changes);
+
+        page.HasLoaded.Should().BeFalse();
+        page.IsEmpty.Should().BeFalse();
+
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.HasLoaded.Should().BeTrue();
+        page.IsEmpty.Should().BeTrue();
+    }
 }

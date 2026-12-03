@@ -225,7 +225,12 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// <summary>Slime e balão só aparecem depois da primeira carga bem-sucedida (evita piscar a pose errada).</summary>
     [ObservableProperty] public partial bool HasMascot { get; set; }
 
-    public bool IsEmpty => Goals.Count == 0;
+    /// <summary>Verdadeiro ao fim da primeira leitura (com ou sem erro); antes disso a página não mostra o aviso de vazio.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsEmpty), nameof(ViewEmptyMessage), nameof(HasViewEmptyMessage))]
+    public partial bool HasLoaded { get; private set; }
+
+    public bool IsEmpty => HasLoaded && Goals.Count == 0;
     public string EmptyMessage => "Nenhuma meta para hoje. Crie uma em Metas.";
 
     /// <summary>
@@ -258,7 +263,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// Aviso da vista aberta sem cartões, com o dia tendo metas. Com tags selecionadas e a vista vazia vale o aviso do
     /// filtro, não este.
     /// </summary>
-    public string? ViewEmptyMessage => Goals.Count == 0 || Filter.HasSelection || Goals.Any(g => g.ShowsInCompleted == ShowCompleted)
+    public string? ViewEmptyMessage => !HasLoaded || Goals.Count == 0 || Filter.HasSelection || Goals.Any(g => g.ShowsInCompleted == ShowCompleted)
         ? null
         : ShowCompleted ? "Nenhuma meta concluída hoje ainda." : "Tudo feito por hoje.";
 
@@ -399,6 +404,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         }
         finally
         {
+            HasLoaded = true;
             OnPropertyChanged(nameof(IsEmpty));
         }
         // Por último: o aviso é só um complemento e não atrasa os cartões das metas.

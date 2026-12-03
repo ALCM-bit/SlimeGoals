@@ -2393,4 +2393,19 @@ public class TodayPageViewModelTests
         _time.Advance(TodayListMotion.Departure + TodayListMotion.Pulse);
         pulses.Should().BeEmpty();
     }
+
+    [Fact]
+    public async Task Empty_message_waits_for_the_first_load()
+    {
+        var page = NewPage();
+
+        page.HasLoaded.Should().BeFalse();
+        page.IsEmpty.Should().BeFalse();
+        page.HasViewEmptyMessage.Should().BeFalse();
+
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.HasLoaded.Should().BeTrue();
+        page.IsEmpty.Should().BeTrue();
+    }
 }
