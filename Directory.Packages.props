@@ -3,7 +3,7 @@
     <!-- Os sete pacotes do Avalonia na mesma versão. O Dependabot só enxerga os do SlimeGoals.slnx (o Android precisa
          do workload e a Render está fora das soluções); atualizando um deles, ele troca esta propriedade e os sete
          seguem juntos. -->
-    <AvaloniaVersion>12.2.0</AvaloniaVersion>
+    <AvaloniaVersion>12.2.1</AvaloniaVersion>
   </PropertyGroup>
   <ItemGroup>
     <!-- UI -->
