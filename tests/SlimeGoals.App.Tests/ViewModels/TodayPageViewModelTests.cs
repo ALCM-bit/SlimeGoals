@@ -42,8 +42,9 @@ public class TodayPageViewModelTests
 
     private ReminderPause Pause => new(_settings, _time, _changes);
 
-    private TodayPageViewModel NewPage(PlatformCapabilities? capabilities = null, IReminderPermissions? permissions = null) => new(
-        new ProgressService(_goals, _checkins, _timers, _time), CheckinService,
+    private TodayPageViewModel NewPage(PlatformCapabilities? capabilities = null, IReminderPermissions? permissions = null,
+        CheckinService? checkins = null) => new(
+        new ProgressService(_goals, _checkins, _timers, _time), checkins ?? CheckinService,
         new TimerService(_goals, _timers, CheckinService, _time), GoalService, _time,
         new ReminderService(_goals, _checkins, _timers, _log, _notifications, new ReminderFormatter(), _time, Pause),
         _changes, Pause, new ReportService(_goals, _checkins, _log, _time), capabilities, permissions,
@@ -501,6 +502,123 @@ public class TodayPageViewModelTests
 
         await page.UncompleteCommand.ExecuteAsync(Card(page, "Mesa"));
         Card(page, "Mesa").IsMet.Should().BeFalse();
+    }
+
+    // A barra e o texto andam no toque, sem esperar a gravação e a recarga do dia (a barra parecia atrasada).
+    [Fact]
+    public async Task Increment_moves_the_bar_and_text_before_the_write_finishes()
+    {
+        await Create("Água");
+        var page = await Loaded();
+        var card = Card(page, "Água");
+        var gate = new TaskCompletionSource();
+        _checkins.AddGate = gate.Task;
+
+        var run = page.IncrementCommand.ExecuteAsync(card);
+
+        (card.Fraction, card.ProgressText).Should().Be((0.125, "1 de 8 copos hoje"));
+        gate.SetResult();
+        await run;
+        (Card(page, "Água").Fraction, Card(page, "Água").ProgressText).Should().Be((0.125, "1 de 8 copos hoje"));
+    }
+
+    [Fact]
+    public async Task Complete_fills_the_bar_before_the_write_finishes()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        var card = Card(page, "Mesa");
+        var gate = new TaskCompletionSource();
+        _checkins.AddGate = gate.Task;
+
+        var run = page.CompleteCommand.ExecuteAsync(card);
+
+        (card.Fraction, card.ProgressText).Should().Be((1.0, "Feito hoje"));
+        gate.SetResult();
+        await run;
+    }
+
+    [Fact]
+    public async Task Panel_moves_the_bar_by_the_typed_time_before_the_write_finishes()
+    {
+        await Create("Estudar", Measure.Duration, 3600);
+        var page = await Loaded();
+        var card = Card(page, "Estudar");
+        page.OpenPanelCommand.Execute(card);
+        card.PanelMinutesInput = 15;
+        var gate = new TaskCompletionSource();
+        _checkins.AddGate = gate.Task;
+
+        var run = page.ConfirmPanelCommand.ExecuteAsync(card);
+
+        (card.Fraction, card.ProgressText).Should().Be((0.25, Dur("15 min de 1 h hoje")));
+        gate.SetResult();
+        await run;
+    }
+
+    // Sem nada registrado, o "−" não tem para onde ir: a barra fica, e a mensagem do serviço aparece depois da recarga.
+    [Fact]
+    public async Task Decrement_at_zero_does_not_move_the_bar_ahead()
+    {
+        await Create("Água");
+        var page = await Loaded();
+        var card = Card(page, "Água");
+        var gate = new TaskCompletionSource();
+        _checkins.AddGate = gate.Task;
+
+        var run = page.DecrementCommand.ExecuteAsync(card);
+
+        (card.Fraction, card.ProgressText).Should().Be((0.0, "0 de 8 copos hoje"));
+        gate.SetResult();
+        await run;
+    }
+
+    // O erro de validação do painel não recarrega (o painel fica aberto com o erro): o cartão volta ao valor gravado.
+    [Fact]
+    public async Task Panel_validation_error_brings_the_bar_back()
+    {
+        await Create("Estudar", Measure.Duration, 3600);
+        var page = await Loaded();
+        var card = Card(page, "Estudar");
+        page.OpenPanelCommand.Execute(card);
+        card.PanelMinutesInput = 15;
+        card.PanelNote = new string('a', 201);
+
+        await page.ConfirmPanelCommand.ExecuteAsync(card);
+
+        (card.Fraction, card.ProgressText, card.IsPanelOpen).Should().Be((0.0, Dur("0 min de 1 h hoje"), true));
+    }
+
+    // A gravação avisa o DataChangeNotifier, e a página já recarrega depois da ação: o aviso da própria escrita não
+    // pode pedir uma segunda leitura do dia, que atrasava os cartões novos.
+    [Fact]
+    public async Task A_tap_reloads_the_day_once()
+    {
+        await Create("Água");
+        // Como no app: o serviço de registros avisa o notificador a cada gravação.
+        var page = NewPage(checkins: new CheckinService(_goals, _checkins, _time, _changes));
+        await page.LoadCommand.ExecuteAsync(null);
+        var resets = 0;
+        page.Goals.CollectionChanged += (_, e) =>
+        {
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+                resets++;
+        };
+
+        await page.IncrementCommand.ExecuteAsync(Card(page, "Água"));
+
+        resets.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task A_write_from_outside_the_page_still_reloads_the_day()
+    {
+        var water = await Create("Água");
+        var page = await Loaded();
+
+        await new CheckinService(_goals, _checkins, _time, _changes).AdjustAsync(water.Id, 2);
+
+        await WaitUntilAsync(() => Card(page, "Água").ProgressText == "2 de 8 copos hoje");
     }
 
     [Fact]

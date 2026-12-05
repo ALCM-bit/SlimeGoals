@@ -17,11 +17,15 @@ public sealed class InMemoryCheckinRepository : ICheckinRepository
     /// <summary>Quando definido, toda escrita lança esta exceção.</summary>
     public Exception? FailWritesWith { get; set; }
 
-    public Task AddAsync(Checkin checkin, CancellationToken ct = default)
+    /// <summary>Quando definido, toda inclusão espera esta tarefa antes de gravar (a escrita ainda em andamento).</summary>
+    public Task? AddGate { get; set; }
+
+    public async Task AddAsync(Checkin checkin, CancellationToken ct = default)
     {
+        if (AddGate is not null)
+            await AddGate;
         if (FailWritesWith is not null) throw FailWritesWith;
         _checkins.Add(checkin);
-        return Task.CompletedTask;
     }
 
     public Task<IReadOnlyList<Checkin>> ListAsync(DateTimeOffset fromUtc, DateTimeOffset toUtc, CancellationToken ct = default) =>
