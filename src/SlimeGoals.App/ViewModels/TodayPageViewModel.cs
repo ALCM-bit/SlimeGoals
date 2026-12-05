@@ -30,6 +30,10 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private readonly bool _reminders = (capabilities ?? PlatformCapabilities.Desktop).Reminders;
 
     private bool _subscribed;
+    // Escritas da própria página em andamento (RunCoreAsync): o aviso delas não pede recarga, porque a página recarrega
+    // logo depois. Um aviso que chega nesse meio-tempo fica anotado em _missedChange, para não se perder.
+    private int _ownWrites;
+    private int _missedChange;
     private int _loadVersion;
     private int _syncWarningVersion;
     private ITimer? _ticker;
@@ -494,7 +498,15 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         {
             // Assina uma vez (a página vive com o app); pode chegar de qualquer thread, recarrega na da interface.
             _subscribed = true;
-            changes.Changed += (_, _) => OnUi(() => LoadCommand.Execute(null));
+            changes.Changed += (_, _) =>
+            {
+                if (Volatile.Read(ref _ownWrites) > 0)
+                {
+                    Volatile.Write(ref _missedChange, 1);
+                    return;
+                }
+                OnUi(() => LoadCommand.Execute(null));
+            };
             Filter.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(TodayTagFilterViewModel.HasSelection))
@@ -749,16 +761,16 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private bool HasPause() => pause is not null;
 
     [RelayCommand]
-    private Task CompleteAsync(TodayGoalViewModel? item) => RunAsync(item, id => checkins.AdjustAsync(id, 1));
+    private Task CompleteAsync(TodayGoalViewModel? item) => AdjustAsync(item, 1);
 
     [RelayCommand]
-    private Task UncompleteAsync(TodayGoalViewModel? item) => RunAsync(item, id => checkins.AdjustAsync(id, -1));
+    private Task UncompleteAsync(TodayGoalViewModel? item) => AdjustAsync(item, -1);
 
     [RelayCommand]
-    private Task IncrementAsync(TodayGoalViewModel? item) => RunAsync(item, id => checkins.AdjustAsync(id, 1));
+    private Task IncrementAsync(TodayGoalViewModel? item) => AdjustAsync(item, 1);
 
     [RelayCommand]
-    private Task DecrementAsync(TodayGoalViewModel? item) => RunAsync(item, id => checkins.AdjustAsync(id, -1));
+    private Task DecrementAsync(TodayGoalViewModel? item) => AdjustAsync(item, -1);
 
     [RelayCommand]
     private static void OpenPanel(TodayGoalViewModel? item) => item?.ResetPanel(open: true);
@@ -781,7 +793,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             item.PanelError = "Informe um valor.";
             return Task.CompletedTask;
         }
-        return RunAsync(item, id => checkins.AdjustAsync(id, amount, item.PanelNote), panel: true);
+        return AdjustAsync(item, amount, item.PanelNote, panel: true);
     }
 
     [RelayCommand]
@@ -998,10 +1010,20 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private Task RunAsync(TodayGoalViewModel? item, Func<Guid, Task> action, bool panel = false) =>
         item is null ? Task.CompletedTask : RunCoreAsync(() => action(item.Goal.Id), panel ? item : null);
 
+    /// <summary>Registra o ajuste mostrando já, no cartão, o total esperado: a barra anda no toque, não na recarga.</summary>
+    private Task AdjustAsync(TodayGoalViewModel? item, int amount, string? note = null, bool panel = false)
+    {
+        item?.ShowExpected(amount);
+        return RunAsync(item, id => checkins.AdjustAsync(id, amount, note), panel);
+    }
+
     private async Task RunCoreAsync(Func<Task> action, TodayGoalViewModel? panelItem)
     {
         ErrorMessage = null;
         string? error = null;
+        var keepPanel = false;
+        var missedChange = false;
+        Interlocked.Increment(ref _ownWrites);
         try
         {
             await action();
@@ -1009,7 +1031,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         catch (GoalValidationException ex) when (panelItem is not null)
         {
             panelItem.PanelError = ex.Errors[0].Message;
-            return;
+            panelItem.ShowSaved();
+            keepPanel = true;
         }
         catch (GoalValidationException ex)
         {
@@ -1027,6 +1050,14 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         {
             error = "Não foi possível registrar.";
         }
+        finally
+        {
+            if (Interlocked.Decrement(ref _ownWrites) == 0)
+                missedChange = Interlocked.Exchange(ref _missedChange, 0) == 1;
+        }
+        // Sem recarga o painel fica aberto com o erro; só um aviso de fora chegado durante a ação recarrega mesmo assim.
+        if (keepPanel && !missedChange)
+            return;
         await LoadCommand.ExecuteAsync(null);
         ErrorMessage ??= error;
     }

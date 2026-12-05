@@ -22,8 +22,9 @@ public sealed partial class TodayGoalViewModel : ObservableObject
         // Tag que só existe como ligação (ainda não chegou) fica em Purple.
         Tags = [.. Goal.Tags.Select(n => new TagChipViewModel(n,
             tagColors is not null && tagColors.TryGetValue(n, out var c) ? c : GoalColor.Purple))];
+        _saved = progress;
         ProgressText = GoalFormatting.Progress(progress);
-        Fraction = Math.Clamp((double)progress.Done / Goal.Target, 0, 1);
+        Fraction = FractionOf(progress);
         IsMet = progress.IsMet;
         // Só meta de tempo mostra cronômetro no cartão; qualquer outro caso vai para a faixa da página.
         _timer = timer?.GoalId == Goal.Id && Goal.Measure == Measure.Duration ? timer : null;
@@ -48,6 +49,7 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     }
 
     private readonly TodayChunkViewModel? _runningChunk;
+    private readonly GoalProgress _saved;
 
     // ---- Trechos de hoje (specs/Tarefas_no_cronometro_v1.md §7.2) ----
     /// <summary>Registros do dia, do mais recente para o mais antigo; com o cronômetro rodando, o trecho dele vem antes.</summary>
@@ -86,9 +88,34 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     public bool IsCompletion => Goal.Measure == Measure.Completion;
     public bool IsQuantity => Goal.Measure == Measure.Quantity;
     public bool IsDuration => Goal.Measure == Measure.Duration;
-    public string ProgressText { get; }
-    public double Fraction { get; }
+    [ObservableProperty] public partial string ProgressText { get; private set; }
+    [ObservableProperty] public partial double Fraction { get; private set; }
     public bool IsMet { get; }
+
+    /// <summary>
+    /// Mostra no texto e na barra o total que um ajuste de <paramref name="amount"/> vai deixar, antes de a gravação e a
+    /// recarga do dia terminarem: a barra anda no toque. A recarga troca o cartão pelo gravado; quem chama devolve o valor
+    /// gravado com <see cref="ShowSaved"/> se não houver recarga. Um ajuste que o serviço vai recusar (abaixo de zero,
+    /// conclusão acima de 1) não mexe em nada. O selo "concluída" e a partida para a outra vista esperam a recarga.
+    /// </summary>
+    public void ShowExpected(int amount)
+    {
+        var done = _saved.Done + amount;
+        if (done < 0 || (IsCompletion && done > 1))
+            return;
+        Show(_saved with { Done = done, IsMet = done >= Goal.Target });
+    }
+
+    /// <summary>Volta o texto e a barra ao progresso gravado.</summary>
+    public void ShowSaved() => Show(_saved);
+
+    private void Show(GoalProgress progress)
+    {
+        ProgressText = GoalFormatting.Progress(progress);
+        Fraction = FractionOf(progress);
+    }
+
+    private double FractionOf(GoalProgress progress) => Math.Clamp((double)progress.Done / Goal.Target, 0, 1);
 
     /// <summary>
     /// O cartão pertence à vista "Concluídas". Sem cronômetro, quando a meta está cumprida (mais quantidade que a meta

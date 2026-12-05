@@ -36,6 +36,15 @@ Pedido do autor (02/12/2026):
 - **Só a mudança anima.** Ao abrir o Hoje, ao rolar e quando o filtro de tags mostra um cartão de novo, a barra já aparece no valor certo. A barra dos Relatórios usa a mesma classe `goal`. Por isso, a transição entra por uma classe própria (ex.: `animated`) só nas barras do Hoje, ou por outro meio que o construtor achar mais limpo.
 - Sem mudança de ViewModel: é só estilo e visual. A verificação é visual (Render e o app aberto), mais um teste de App se houver como observar a transição de forma estável.
 
+### 3.1 A barra anda no toque (05/12/2026)
+
+O autor sentiu um atraso entre o clique e a barra. A animação só começava depois da gravação, de duas leituras do dia (o aviso da própria escrita no `DataChangeNotifier` pedia uma segunda) e da recriação dos cartões. Aprovado pelo autor:
+
+- **Valor esperado na hora.** Em ✓, ✕, +, − e no painel de tempo, o cartão mostra logo no texto e na barra o total que o ajuste vai deixar. A recarga troca o cartão pelo valor gravado. Um ajuste que o serviço vai recusar (abaixo de zero, conclusão acima de 1) não muda nada antes. No erro de validação do painel, que não recarrega, o cartão volta ao valor gravado. O selo "concluída" e a partida para a outra vista continuam esperando a recarga.
+- **Uma recarga por toque.** Enquanto a ação da página roda, o aviso da escrita não pede outra recarga, porque a página já recarrega em seguida. Um aviso de fora que chega nesse meio-tempo fica anotado: se a ação terminar sem recarga (erro de validação do painel), a página recarrega mesmo assim.
+- **A barra recriada continua a animação.** Se o cartão é recriado no meio dos 300 ms, a barra nova parte do ponto em que a antiga estava e termina o mesmo caminho no tempo que faltava (`ResumedEasing`), em vez de pular para o fim.
+- **Retorno do botão.** Os botões de ícone do cartão afundam para 92% enquanto pressionados (80 ms) e voltam ao soltar. É uma compressão, não um bounce: o bounce viria depois do clique, quando a barra já está andando. *Decisão minha.*
+
 ## 4. Pomodoro na tela alta (PR 2)
 
 Hoje, só o layout estreito (`compact`, celular) centraliza a sessão. No desktop, `DockPanel.focus-page` fica com `VerticalAlignment="Top"` e o relógio tem 96 px fixos.

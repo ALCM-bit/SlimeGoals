@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -66,6 +67,37 @@ public sealed class ProgressAnimationTests
 
         Show(goal, 0.4).Value.Should().Be(0.4);
     }, TestContext.Current.CancellationToken);
+
+    // A barra anda no toque e a recarga recria o cartão logo depois, ainda no meio da animação: a barra nova continua
+    // dali, em vez de aparecer de uma vez no fim.
+    [Fact]
+    public Task New_bar_while_the_old_one_is_still_filling_keeps_filling() => Session.Dispatch(() =>
+    {
+        var goal = Guid.NewGuid();
+        var tapped = Show(goal, 0.2);
+        ProgressAnimation.SetValue(tapped, 0.6);
+
+        var reloaded = Show(goal, 0.6);
+
+        ShouldBeAnimating(reloaded, from: 0.2, to: 0.6);
+    }, TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(0.0)]
+    [InlineData(0.3)]
+    [InlineData(0.8)]
+    public void The_resumed_curve_is_the_rest_of_the_original_one(double resumedAt)
+    {
+        var original = new CubicEaseOut();
+        var resumed = new ResumedEasing(original, resumedAt);
+        var start = original.Ease(resumedAt);
+
+        foreach (var t in new[] { 0.0, 0.25, 0.5, 0.75, 1.0 })
+        {
+            var progress = resumedAt + (t * (1 - resumedAt));
+            (start + ((1 - start) * resumed.Ease(t))).Should().BeApproximately(original.Ease(progress), 1e-9);
+        }
+    }
 
     [Fact]
     public Task A_different_goal_does_not_inherit_the_last_value() => Session.Dispatch(() =>

@@ -8,6 +8,19 @@
        Usado pelo cartão (celular) e pela linha (desktop). -->
   <!-- Sem Spacing: cada botão leva 8 px à esquerda (a margem negativa do painel anula a do primeiro). Assim a vaga do
        "⋯" que sobra vazia não ocupa espaço, e o botão principal fica na mesma ponta em todas as linhas -->
+  <UserControl.Styles>
+    <!-- Retorno do toque: o botão afunda um pouco enquanto está pressionado e volta ao soltar, quando a barra já anda -->
+    <Style Selector="Button.icon">
+      <Setter Property="Transitions">
+        <Transitions>
+          <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.08" />
+        </Transitions>
+      </Setter>
+    </Style>
+    <Style Selector="Button.icon:pressed">
+      <Setter Property="RenderTransform" Value="scale(0.92)" />
+    </Style>
+  </UserControl.Styles>
   <StackPanel Orientation="Horizontal" Margin="-8,0,0,0" VerticalAlignment="Center">
     <!-- Conclusão -->
     <Button Classes="ghost icon" Margin="8,0,0,0" AutomationProperties.Name="Desmarcar" ToolTip.Tip="Desmarcar"
