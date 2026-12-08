@@ -75,10 +75,12 @@ public sealed partial class PomodoroViewModel
         if (!IsAwaitingDestination)
             return;
         GoalEditViewModel? editor = null;
+        // "Gerenciar tags" volta para a aba Tempo, com o editor como estava
         editor = new GoalEditViewModel(_goals, _tags, null, measureLocked: true, saved => OnEditorClosed(editor!, saved),
-            initialMeasure: Measure.Duration)
+            initialMeasure: Measure.Duration, navigator: _navigator)
         {
             BackText = "← Tempo",
+            ReturnTo = typeof(TimePageViewModel),
         };
         Editor = editor;
     }
