@@ -25,7 +25,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     GoalService goals, TimeProvider time, ReminderService reminders, DataChangeNotifier changes,
     ReminderPause? pause = null, ReportService? reports = null, PlatformCapabilities? capabilities = null,
     IReminderPermissions? permissions = null, FocusService? focus = null, PageNavigator? navigator = null,
-    ISyncAccount? account = null, TagService? tags = null) : PageViewModel
+    ISyncAccount? account = null, TagService? tags = null, StepCheckService? steps = null) : PageViewModel
 {
     private readonly bool _reminders = (capabilities ?? PlatformCapabilities.Desktop).Reminders;
 
@@ -531,6 +531,9 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             var todayCheckins = await checkins.TodayAsync();
             var session = focus is null ? null : await focus.GetAsync();
             var tagColors = await LoadTagColorsAsync();
+            var checkedToday = steps is null
+                ? new Dictionary<Guid, IReadOnlySet<Guid>>()
+                : await steps.CheckedTodayAsync(snapshot.Goals.Select(g => g.Goal).ToList());
             if (version != _loadVersion)
                 return;
 
@@ -547,7 +550,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             foreach (var item in snapshot.Goals.OrderBy(g => g.Goal.CreatedAt))
             {
                 var card = new TodayGoalViewModel(item, snapshot.Timer, time,
-                    todayCheckins.Where(c => c.GoalId == item.Goal.Id).ToList(), tagColors)
+                    todayCheckins.Where(c => c.GoalId == item.Goal.Id).ToList(), tagColors,
+                    checkedToday.GetValueOrDefault(item.Goal.Id))
                 {
                     CanStartTimer = snapshot.Timer is null && session is null,
                 };
@@ -561,6 +565,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                 }
                 Goals.Add(card);
             }
+            RefreshDetails();
             var arriving = TrackViews(shownBefore, animate: !_settleNextLoad);
             _settleNextLoad = false;
             _activeTimer = snapshot.Timer;
@@ -1052,14 +1057,117 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         }
         finally
         {
-            if (Interlocked.Decrement(ref _ownWrites) == 0)
-                missedChange = Interlocked.Exchange(ref _missedChange, 0) == 1;
+            missedChange = EndOwnWrite();
         }
         // Sem recarga o painel fica aberto com o erro; só um aviso de fora chegado durante a ação recarrega mesmo assim.
         if (keepPanel && !missedChange)
             return;
         await LoadCommand.ExecuteAsync(null);
         ErrorMessage ??= error;
+    }
+
+    /// <summary>Fim de uma escrita da própria página: diz se um aviso de fora chegou enquanto ela corria.</summary>
+    private bool EndOwnWrite() =>
+        Interlocked.Decrement(ref _ownWrites) == 0 && Interlocked.Exchange(ref _missedChange, 0) == 1;
+
+    // ---- Detalhes da meta (specs/Descricao_e_etapas_v1.md §4.7) ----
+
+    /// <summary>Detalhes abertos (janela no desktop, folha no celular); nulo quando fechados.</summary>
+    [ObservableProperty] public partial GoalDetailsViewModel? Details { get; set; }
+
+    /// <summary>Página da meta aberta pelo "Editar meta" dos detalhes; salvar ou cancelar volta para Hoje.</summary>
+    [ObservableProperty] public partial GoalEditViewModel? Editor { get; set; }
+
+    /// <summary>Toque no cartão: toda meta abre os detalhes, com ou sem descrição e etapas.</summary>
+    [RelayCommand]
+    private void OpenDetails(TodayGoalViewModel? item)
+    {
+        if (item is not null)
+            Details = new GoalDetailsViewModel(item, (step, isChecked) => SaveStepAsync(item.Goal.Id, step, isChecked));
+    }
+
+    [RelayCommand]
+    private void CloseDetails() => Details = null;
+
+    private bool CanEditFromDetails => tags is not null;
+
+    /// <summary>"Editar meta": fecha os detalhes e abre a página da meta; meta com registros abre com a medida travada.</summary>
+    [RelayCommand(CanExecute = nameof(CanEditFromDetails))]
+    private async Task EditFromDetailsAsync()
+    {
+        if (Details is not { } details || tags is null)
+            return;
+        var goal = details.Card.Goal;
+        Details = null;
+        ErrorMessage = null;
+        try
+        {
+            var locked = await goals.HasRecordsAsync(goal.Id);
+            Editor = new GoalEditViewModel(goals, tags, goal, locked, CloseEditor, navigator: navigator)
+            {
+                BackText = "← Hoje",
+            };
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Trace.TraceError($"Falha ao abrir a meta pelos detalhes: {TraceText.Types(ex)}");
+            ErrorMessage = "Não foi possível abrir a meta.";
+        }
+    }
+
+    private void CloseEditor(bool saved)
+    {
+        Editor = null;
+        LoadCommand.Execute(null);
+    }
+
+    /// <summary>Voltar do sistema: cancela a página da meta; senão, fecha os detalhes.</summary>
+    public override bool TryGoBack()
+    {
+        if (Editor is not null)
+        {
+            CloseEditor(saved: false);
+            return true;
+        }
+        if (Details is null)
+            return false;
+        Details = null;
+        return true;
+    }
+
+    /// <summary>
+    /// Grava a marca da etapa como escrita da própria página e recarrega. A falha não vai para a faixa da página:
+    /// volta para os detalhes, que desfazem a marca e mostram o aviso deles.
+    /// </summary>
+    private async Task SaveStepAsync(Guid goalId, Guid stepId, bool isChecked)
+    {
+        if (steps is null)
+            throw new InvalidOperationException("Sem o serviço das etapas.");
+        Interlocked.Increment(ref _ownWrites);
+        try
+        {
+            await steps.SetAsync(goalId, stepId, isChecked);
+        }
+        catch
+        {
+            // Sem recarga a tela continua a de antes; só um aviso de fora chegado durante a gravação recarrega mesmo assim.
+            if (EndOwnWrite())
+                await LoadCommand.ExecuteAsync(null);
+            throw;
+        }
+        EndOwnWrite();
+        await LoadCommand.ExecuteAsync(null);
+    }
+
+    /// <summary>Os detalhes acompanham a recarga com o cartão novo da mesma meta; a meta que saiu de Hoje os fecha.</summary>
+    private void RefreshDetails()
+    {
+        if (Details is not { } details)
+            return;
+        if (Goals.FirstOrDefault(g => g.Goal.Id == details.Card.Goal.Id) is { } card)
+            details.Refresh(card);
+        else
+            Details = null;
     }
 
     private void Tick()

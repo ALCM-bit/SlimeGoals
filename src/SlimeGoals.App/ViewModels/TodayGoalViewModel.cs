@@ -16,9 +16,15 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     private readonly TimeProvider _time;
 
     public TodayGoalViewModel(GoalProgress progress, ActiveTimer? timer, TimeProvider time,
-        IReadOnlyList<Checkin>? todayCheckins = null, IReadOnlyDictionary<string, GoalColor>? tagColors = null)
+        IReadOnlyList<Checkin>? todayCheckins = null, IReadOnlyDictionary<string, GoalColor>? tagColors = null,
+        IReadOnlySet<Guid>? checkedSteps = null)
     {
         Goal = progress.Goal;
+        CheckedSteps = checkedSteps ?? new HashSet<Guid>();
+        StepsDone = Goal.Steps.Count(s => CheckedSteps.Contains(s.Id));
+        StepsText = HasSteps
+            ? $"{StepsDone} de {Goal.Steps.Count} {(Goal.Steps.Count == 1 ? "etapa" : "etapas")}"
+            : null;
         // Tag que só existe como ligação (ainda não chegou) fica em Purple.
         Tags = [.. Goal.Tags.Select(n => new TagChipViewModel(n,
             tagColors is not null && tagColors.TryGetValue(n, out var c) ? c : GoalColor.Purple))];
@@ -73,6 +79,21 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     public string? MoreTagsText => Tags.Count > 1 ? $"+{Tags.Count - 1}" : null;
     public bool HasMoreTags => Tags.Count > 1;
     public string TagsText => string.Join(", ", Tags.Select(t => t.DisplayName));
+
+    // ---- Descrição e etapas (specs/Descricao_e_etapas_v1.md §4.6) ----
+    /// <summary>Etapas marcadas no período atual (dia ou semana); as de outro período não entram.</summary>
+    public IReadOnlySet<Guid> CheckedSteps { get; }
+    public bool HasSteps => Goal.Steps.Count > 0;
+    public int StepsDone { get; }
+
+    /// <summary>Indicador do cartão: "1 de 3 etapas" ("0 de 1 etapa"); nulo sem etapas.</summary>
+    public string? StepsText { get; }
+
+    /// <summary>Meta só com descrição: o indicador é a nota "Descrição".</summary>
+    public bool HasDescriptionOnly => !HasSteps && !string.IsNullOrWhiteSpace(Goal.Description);
+
+    /// <summary>A linha das tags aparece com chips ou com o indicador; sem nenhum dos dois, some.</summary>
+    public bool ShowsInfoLine => HasTags || HasSteps || HasDescriptionOnly;
 
     /// <summary>Hora local ("15:00") do próximo lembrete de hoje; nulo se não há (cumprida, pausada, fora da janela).</summary>
     [ObservableProperty]
