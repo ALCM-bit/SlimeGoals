@@ -41,6 +41,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private IReadOnlyList<UpcomingReminder> _upcoming = [];
     /// <summary>A meta da posição mostrada no carrossel; nulo é a primeira (a mais próxima).</summary>
     private Guid? _shownNotificationGoal;
+    /// <summary>A lista ordenada que o cartão mostra agora; as setas andam nela, não numa lista refeita no clique.</summary>
+    private IReadOnlyList<UpcomingReminder> _shownList = [];
     private SynchronizationContext? _ui;
     private ActiveTimer? _activeTimer;
     private ActiveTimer? _offscreenTimer;
@@ -1244,6 +1246,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         var now = time.GetUtcNow();
         var today = Today();
         var list = _upcoming.Where(u => u.At > now).OrderBy(u => u.At).ToList();
+        _shownList = list;
         var index = _shownNotificationGoal is { } shown ? list.FindIndex(u => u.Goal.Id == shown) : 0;
         if (index < 0)
         {
@@ -1255,7 +1258,9 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         NextNotificationTitle = current?.Goal.Title;
         NextNotificationWhen = current is null ? null : WhenText(Local(current.At), today);
         NextNotificationIn = isToday ? RelativeIn(current!.At - now) : null;
-        Notifications = list.Select(u => new NotificationItem(u.Goal.Title, WhenText(Local(u.At), today))).ToList();
+        var items = list.Select(u => new NotificationItem(u.Goal.Title, WhenText(Local(u.At), today))).ToList();
+        if (!Notifications.SequenceEqual(items))
+            Notifications = items;
         var many = list.Count > 1 && !IsPaused;
         HasManyNotifications = many;
         NotificationPositionText = many ? $"{index + 1} de {list.Count}" : null;
@@ -1272,11 +1277,13 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
 
     private void MoveNotification(int step)
     {
-        var now = time.GetUtcNow();
-        var list = _upcoming.Where(u => u.At > now).OrderBy(u => u.At).ToList();
-        var current = _shownNotificationGoal is { } shown ? list.FindIndex(u => u.Goal.Id == shown) : 0;
-        var target = Math.Clamp(Math.Max(current, 0) + step, 0, list.Count - 1);
-        _shownNotificationGoal = target == 0 ? null : list[target].Goal.Id;
+        var list = _shownList;
+        if (list.Count > 0)
+        {
+            var current = _shownNotificationGoal is { } shown ? list.ToList().FindIndex(u => u.Goal.Id == shown) : 0;
+            var target = Math.Clamp(Math.Max(current, 0) + step, 0, list.Count - 1);
+            _shownNotificationGoal = target == 0 ? null : list[target].Goal.Id;
+        }
         UpdateNextNotification();
     }
 

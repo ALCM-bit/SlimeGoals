@@ -1266,6 +1266,20 @@ public class TodayPageViewModelTests
     }
 
     [Fact]
+    public async Task Arrow_click_on_a_stale_card_after_every_reminder_fired_does_not_throw()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        page.Deactivate(); // sem o tique de 30 s: o cartão fica velho
+        _time.Advance(TimeSpan.FromHours(5)); // 12:00: já passaram os três disparos de antes
+
+        var act = () => page.ShowNextNotificationCommand.Execute(null);
+
+        act.Should().NotThrow();
+        (page.NotificationPositionText, page.HasNextNotification).Should().Be((null, false));
+    }
+
+    [Fact]
     public async Task Single_goal_has_no_position_and_no_arrows()
     {
         await Create("Água");
