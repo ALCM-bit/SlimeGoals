@@ -1106,6 +1106,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             Editor = new GoalEditViewModel(goals, tags, goal, locked, CloseEditor, navigator: navigator)
             {
                 BackText = "← Hoje",
+                ReturnTo = typeof(TodayPageViewModel),
             };
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

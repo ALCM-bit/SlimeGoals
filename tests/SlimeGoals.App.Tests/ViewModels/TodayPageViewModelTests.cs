@@ -46,12 +46,12 @@ public class TodayPageViewModelTests
     private StepCheckService Steps => new(_goals, _stepChecks, _time, _changes);
 
     private TodayPageViewModel NewPage(PlatformCapabilities? capabilities = null, IReminderPermissions? permissions = null,
-        CheckinService? checkins = null) => new(
+        CheckinService? checkins = null, PageNavigator? navigator = null) => new(
         new ProgressService(_goals, _checkins, _timers, _time), checkins ?? CheckinService,
         new TimerService(_goals, _timers, CheckinService, _time), GoalService, _time,
         new ReminderService(_goals, _checkins, _timers, _log, _notifications, new ReminderFormatter(), _time, Pause),
         _changes, Pause, new ReportService(_goals, _checkins, _log, _time), capabilities, permissions,
-        tags: new TagService(_tagRepo, _goals, _time), steps: Steps);
+        navigator: navigator, tags: new TagService(_tagRepo, _goals, _time), steps: Steps);
 
     private TodayPageViewModel NewPageWithAccount(FakeSyncAccount account, PageNavigator? navigator = null) => new(
         new ProgressService(_goals, _checkins, _timers, _time), CheckinService,
@@ -507,6 +507,24 @@ public class TodayPageViewModelTests
 
         page.Editor.Should().BeNull();
         page.Goals.Should().ContainSingle(g => g.Title == "Inglês");
+    }
+
+    [Fact]
+    public async Task Manage_tags_from_the_editor_opened_in_today_returns_to_today()
+    {
+        await CreateWithSteps("Inglês", 2);
+        var navigator = new PageNavigator();
+        var requests = new List<(SettingsSection, Type?)>();
+        navigator.SettingsRequested += (section, returnTo) => requests.Add((section, returnTo));
+        var page = NewPage(navigator: navigator);
+        await page.LoadCommand.ExecuteAsync(null);
+        page.OpenDetailsCommand.Execute(Card(page, "Inglês"));
+        await page.EditFromDetailsCommand.ExecuteAsync(null);
+
+        page.Editor!.ManageTagsCommand.Execute(null);
+
+        requests.Should().Equal((SettingsSection.Tags, typeof(TodayPageViewModel)));
+        page.Editor.Should().NotBeNull("o editor espera a volta das configurações");
     }
 
     [Fact]

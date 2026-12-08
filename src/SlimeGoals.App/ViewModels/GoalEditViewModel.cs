@@ -35,6 +35,9 @@ public sealed partial class GoalEditViewModel : ObservableObject
     /// <summary>O "voltar" do cabeçalho (é o Cancelar): diz para onde volta, Metas ou a aba que abriu o editor.</summary>
     public string BackText { get; init; } = "← Metas";
 
+    /// <summary>A página que tem este editor aberto: "Gerenciar tags" volta para ela, com o formulário como estava.</summary>
+    public Type ReturnTo { get; init; } = typeof(GoalsPageViewModel);
+
     /// <param name="measureLocked">A meta já tem registros: a medida não pode mudar (spec §5.2).</param>
     /// <param name="initialMeasure">Medida de uma meta nova (ex.: tempo, para receber o foco de um Pomodoro).</param>
     /// <param name="navigator">Para "Gerenciar tags"; sem ele o link não aparece.</param>
@@ -111,7 +114,7 @@ public sealed partial class GoalEditViewModel : ObservableObject
 
     /// <summary>Abre Configurações › Tags; voltar de lá devolve a página da meta, com o formulário como estava.</summary>
     [RelayCommand(CanExecute = nameof(CanManageTags))]
-    private void ManageTags() => _navigator?.ShowSettings(SettingsSection.Tags, typeof(GoalsPageViewModel));
+    private void ManageTags() => _navigator?.ShowSettings(SettingsSection.Tags, ReturnTo);
 
     [ObservableProperty] public partial string Title { get; set; }
 
