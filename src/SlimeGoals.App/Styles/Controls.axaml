@@ -1120,7 +1120,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Muted}" />
     <Setter Property="VerticalAlignment" Value="Center" />
   </Style>
-  <!-- Fundo dos detalhes: escurece a página e fecha ao toque -->
+  <!-- Fundo dos detalhes: escurece a tela inteira (barra lateral e navegação inferior também) e fecha ao toque -->
   <Style Selector="Border.goal-details-scrim">
     <Setter Property="Background" Value="#BF08060C" />
   </Style>
@@ -1139,14 +1139,14 @@
     <Setter Property="CornerRadius" Value="24" />
     <Setter Property="Padding" Value="24,22" />
   </Style>
-  <!-- No estreito: folha presa à borda de baixo, na largura toda, cantos arredondados só em cima e sem alça. A altura
-       máxima (85% da página) vem do TodayView -->
-  <Style Selector="views|GoalDetailsView.sheet">
+  <!-- No estreito (o mesmo critério do TodayLayout): folha presa à borda de baixo da tela, na largura toda, cantos
+       arredondados só em cima e sem alça. A altura máxima (85% da tela) vem do ShellView -->
+  <Style Selector=".compact views|GoalDetailsView">
     <Setter Property="VerticalAlignment" Value="Bottom" />
     <Setter Property="MaxWidth" Value="Infinity" />
     <Setter Property="Margin" Value="0" />
   </Style>
-  <Style Selector="views|GoalDetailsView.sheet Border.goal-details">
+  <Style Selector=".compact views|GoalDetailsView Border.goal-details">
     <Setter Property="CornerRadius" Value="24,24,0,0" />
     <Setter Property="BorderThickness" Value="1,1,1,0" />
     <Setter Property="Padding" Value="20,20,20,16" />

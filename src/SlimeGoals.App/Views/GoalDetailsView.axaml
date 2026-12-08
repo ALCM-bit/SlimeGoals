@@ -4,9 +4,10 @@
              xmlns:vm="using:SlimeGoals.App.ViewModels"
              x:Class="SlimeGoals.App.Views.GoalDetailsView"
              x:DataType="vm:GoalDetailsViewModel">
-  <!-- Detalhes da meta (specs/Descricao_e_etapas_v1.md §4.7). Janela centrada no layout largo e folha presa embaixo no
-       estreito (classe sheet, posta pelo TodayView); os estilos goal-details estão no Controls.axaml. O cabeçalho e o
-       rodapé ficam fixos, e o meio rola. Os comandos da página vêm do TodayView, que hospeda esta View -->
+  <!-- Detalhes da meta (specs/Descricao_e_etapas_v1.md §4.7), sobre a tela inteira, na camada do ShellView. Janela
+       centrada no layout largo e folha presa embaixo no estreito (.compact); os estilos goal-details estão no
+       Controls.axaml. O cabeçalho e o rodapé ficam fixos, e o meio rola. Os comandos são os da página Hoje, que o shell
+       passa pela árvore (TodayPageScope) -->
   <Border Classes="goal-details">
     <DockPanel>
       <!-- A marca que não foi gravada volta ao que era, e o aviso aparece no topo -->
@@ -32,7 +33,7 @@
         </StackPanel>
         <Button x:Name="CloseButton" Grid.Column="2" Classes="ghost icon" VerticalAlignment="Top"
                 AutomationProperties.Name="Fechar" ToolTip.Tip="Fechar"
-                Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).CloseDetailsCommand}">
+                Command="{Binding $self.(views:TodayPageScope.Page).CloseDetailsCommand}">
           <Path Classes="btn-icon" Data="{StaticResource IconX}" />
         </Button>
       </Grid>
@@ -41,7 +42,7 @@
       <Grid DockPanel.Dock="Bottom" Classes="goal-details-footer" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
         <TextBlock Classes="goal-details-done" Text="Todas as etapas feitas" IsVisible="{Binding AllStepsDone}" />
         <Button Grid.Column="1" Classes="ghost" Content="Editar meta" VerticalAlignment="Center"
-                Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).EditFromDetailsCommand}" />
+                Command="{Binding $self.(views:TodayPageScope.Page).EditFromDetailsCommand}" />
         <!-- O mesmo botão do cartão, com o mesmo comando e o mesmo estado. Preenchido sem etapas ou com todas feitas;
              com etapas por fazer, neutro (classe highlight) -->
         <views:TodayGoalActions Grid.Column="2" Classes="details-actions" DataContext="{Binding Card}"
@@ -103,7 +104,7 @@
           <!-- Informações: Lembretes (só onde há lembretes), Dias e, com início ou fim, Período -->
           <StackPanel Classes="goal-details-info" Grid.IsSharedSizeScope="True">
             <Border Classes="goal-details-rule" />
-            <Grid IsVisible="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).ShowReminders}">
+            <Grid IsVisible="{Binding $self.(views:TodayPageScope.Page).ShowReminders}">
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" SharedSizeGroup="DetailsLabel" />
                 <ColumnDefinition Width="*" />

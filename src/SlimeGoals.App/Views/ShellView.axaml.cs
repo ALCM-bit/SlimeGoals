@@ -1,5 +1,7 @@
+using System.ComponentModel;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia;
 using Avalonia.Threading;
@@ -15,7 +17,11 @@ public partial class ShellView : UserControl
     public ShellView()
     {
         InitializeComponent();
-        SizeChanged += (_, e) => Classes.Set("compact", e.NewSize.Width < CompactBreakpoint);
+        SizeChanged += (_, e) =>
+        {
+            Classes.Set("compact", e.NewSize.Width < CompactBreakpoint);
+            FitDetails(e.NewSize.Height);
+        };
         // Android: a página volta inteira depois de mudar com o app em segundo plano.
         LayoutUpdated += (_, _) => _layoutRepair.OnLayoutUpdated(this);
     }
@@ -30,6 +36,8 @@ public partial class ShellView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         _topLevel = TopLevel.GetTopLevel(this);
+        // Esc fecha os detalhes da meta com o foco onde estiver, até sem foco nenhum (aí a tecla vai à janela).
+        _topLevel?.AddHandler(KeyDownEvent, OnTopLevelKeyDown);
         // Voltar ao app no desktop: a janela ganha o foco. No Android, quem avisa é a MainActivity, que sabe se a volta
         // foi da pessoa ou da tela acendendo.
         if (_topLevel is Window window)
@@ -52,6 +60,7 @@ public partial class ShellView : UserControl
     {
         if (_topLevel is Window window)
             window.Activated -= OnAppResumed;
+        _topLevel?.RemoveHandler(KeyDownEvent, OnTopLevelKeyDown);
         if (_topLevel is not null && _backSubscribed)
             _topLevel.BackRequested -= OnBackRequested;
         _backSubscribed = false;
@@ -78,6 +87,39 @@ public partial class ShellView : UserControl
         DispatcherTimer.RunOnce(
             () => (_topLevel?.FocusManager?.GetFocusedElement() as Control)?.BringIntoView(),
             TimeSpan.FromMilliseconds(250));
+    }
+
+    /// <summary>
+    /// A folha do layout estreito vai até 85% da altura; a janela do largo, até a altura toda, com a margem dela
+    /// (specs/Descricao_e_etapas_v1.md §4.7).
+    /// </summary>
+    private void FitDetails(double height) =>
+        DetailsView.MaxHeight = Classes.Contains("compact") && height > 0 ? height * 0.85 : double.PositiveInfinity;
+
+    private ShellViewModel? _shell;
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        _shell?.PropertyChanged -= OnShellPropertyChanged;
+        _shell = DataContext as ShellViewModel;
+        _shell?.PropertyChanged += OnShellPropertyChanged;
+    }
+
+    // Os detalhes abriram: o foco vai para o ✕, e o Tab começa dentro deles, não na página por baixo.
+    private void OnShellPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(ShellViewModel.DetailsPage) && _shell?.DetailsPage is not null)
+            Dispatcher.UIThread.Post(DetailsView.FocusClose, DispatcherPriority.Loaded);
+    }
+
+    /// <summary>O toque no fundo escurecido fecha os detalhes.</summary>
+    private void OnScrimTapped(object? sender, TappedEventArgs e) => e.Handled = _shell?.CloseDetails() == true;
+
+    private void OnTopLevelKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Escape && !e.Handled)
+            e.Handled = _shell?.CloseDetails() == true;
     }
 
     private void OnAppResumed(object? sender, EventArgs e) => (DataContext as ShellViewModel)?.Resume();

@@ -100,17 +100,12 @@ public sealed class TodayCardTapTests
     [Fact]
     public Task Tap_on_a_step_checks_it_once_and_the_backdrop_closes() => HeadlessFluent.Session.Dispatch(async () =>
     {
-        var (window, view, page) = await TodayViewHarness.Show(360, async c =>
-            await c.GoalService.CreateAsync(NewDraft("Aula") with
-            {
-                Steps = [new GoalStep(Guid.NewGuid(), "Revisar"), new GoalStep(Guid.NewGuid(), "Exercícios")],
-            }, TestContext.Current.CancellationToken));
+        var (window, view, page) = await ShowWithSteps(360);
         Click(window, Card(view, "Aula").GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Aula"));
         page.Details.Should().NotBeNull();
 
         // O botão de alternar não marca por conta própria: o comando marca uma vez, e o toque não desfaz o que ele fez.
-        var details = view.GetVisualDescendants().OfType<GoalDetailsView>().Single();
-        var row = details.GetVisualDescendants().OfType<ToggleButton>()
+        var row = Details(window).GetVisualDescendants().OfType<ToggleButton>()
             .Single(t => t.Classes.Contains("step-row") && AutomationProperties.GetName(t) == "Revisar");
         Click(window, row);
         page.Details!.Steps.Select(s => s.IsChecked).Should().Equal(true, false);
@@ -124,6 +119,85 @@ public sealed class TodayCardTapTests
         page.Details.Should().BeNull();
         return true;
     }, TestContext.Current.CancellationToken);
+
+    // Spec §4.7, "sobre a tela inteira": no celular a folha sobe da borda de baixo da tela, por cima da navegação
+    // inferior, na largura toda; no desktop o fundo cobre também a barra lateral, que não recebe o toque.
+    [Theory]
+    [InlineData(320)]
+    [InlineData(360)]
+    public Task Phone_sheet_rises_from_the_bottom_edge_over_the_bottom_nav(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, page) = await ShowWithSteps(width);
+        page.OpenDetailsCommand.Execute(page.Goals.Single());
+        Settle(window);
+
+        var sheet = RectIn(Details(window).GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("goal-details")), window);
+        sheet.Left.Should().BeApproximately(0, 0.5);
+        sheet.Right.Should().BeApproximately(window.Bounds.Width, 0.5);
+        sheet.Bottom.Should().BeApproximately(window.Bounds.Height, 0.5);
+        sheet.Height.Should().BeLessThanOrEqualTo(window.Bounds.Height * 0.85 + 0.5);
+        var nav = window.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("bottom-nav"));
+        nav.IsEffectivelyVisible.Should().BeTrue();
+        RectIn(nav, window).Intersects(sheet).Should().BeTrue("a folha passa por cima da navegação inferior");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Desktop_backdrop_covers_the_sidebar() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, _, page) = await ShowWithSteps(1100);
+        page.OpenDetailsCommand.Execute(page.Goals.Single());
+        Settle(window);
+
+        var scrim = window.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("goal-details-scrim"));
+        RectIn(scrim, window).Should().Be(new Rect(window.Bounds.Size));
+        var box = RectIn(Details(window).GetVisualDescendants().OfType<Border>().First(b => b.Classes.Contains("goal-details")), window);
+        box.Width.Should().BeApproximately(600, 0.5);
+        (box.Left + box.Right).Should().BeApproximately(window.Bounds.Width, 1, "a janela fica centrada na tela");
+
+        // O toque sobre a barra lateral cai no fundo: fecha os detalhes, sem trocar de página.
+        var sidebar = window.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("sidebar"));
+        var shell = (ShellViewModel)window.GetVisualDescendants().OfType<ShellView>().Single().DataContext!;
+        Click(window, sidebar);
+        page.Details.Should().BeNull();
+        shell.CurrentPage.Should().BeSameAs(page);
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Escape_closes_the_details_wherever_the_focus_is() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, page) = await ShowWithSteps(1100);
+        Click(window, Card(view, "Aula").GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Aula"));
+        page.Details.Should().NotBeNull();
+        // Ao abrir, o foco vai para o ✕.
+        AutomationProperties.GetName((Control)window.FocusManager!.GetFocusedElement()!).Should().Be("Fechar");
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Settle(window);
+        page.Details.Should().BeNull();
+
+        // Sem foco nenhum, a tecla nasce na própria janela, fora do shell; o Esc fecha do mesmo jeito.
+        page.OpenDetailsCommand.Execute(page.Goals.Single());
+        Settle(window);
+        window.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape, Source = window });
+        Settle(window);
+        page.Details.Should().BeNull();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    private static Task<(Window Window, TodayView View, TodayPageViewModel Page)> ShowWithSteps(double width) =>
+        TodayViewHarness.Show(width, async c =>
+            await c.GoalService.CreateAsync(NewDraft("Aula") with
+            {
+                Steps = [new GoalStep(Guid.NewGuid(), "Revisar"), new GoalStep(Guid.NewGuid(), "Exercícios")],
+            }, TestContext.Current.CancellationToken), inShell: true);
+
+    private static GoalDetailsView Details(Window window) =>
+        window.GetVisualDescendants().OfType<GoalDetailsView>().Single(d => d.IsEffectivelyVisible);
+
+    private static Rect RectIn(Visual control, Visual relativeTo) =>
+        new Rect(control.Bounds.Size).TransformToAABB(control.TransformToVisual(relativeTo)!.Value);
 
     private static Border Card(TodayView view, string title) =>
         view.GetVisualDescendants().OfType<Border>()

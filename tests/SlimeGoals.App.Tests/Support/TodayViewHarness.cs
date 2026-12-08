@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
 using Avalonia.Threading;
@@ -66,14 +67,16 @@ public sealed class TodayHarnessContext
 /// Abre o <see cref="TodayView"/> numa janela headless com os recursos e estilos do app, para os testes de tela
 /// conferirem o Hoje em larguras de celular. Rode dentro de <c>HeadlessFluent.Session.Dispatch</c>. Sem
 /// <c>account</c>, o Hoje não tem conta e o esqueleto sai assim que a janela mostra a página. Com <c>load</c> falso, a
-/// janela abre antes da primeira leitura (o teste a roda quando quiser).
+/// janela abre antes da primeira leitura (o teste a roda quando quiser). Com <c>inShell</c>, o Hoje abre dentro do
+/// <see cref="ShellView"/>, que tem a camada dos detalhes da meta.
 /// </summary>
 public static class TodayViewHarness
 {
     private const double Height = 900;
 
     public static async Task<(Window Window, TodayView View, TodayPageViewModel Page)> Show(
-        double width, Func<TodayHarnessContext, Task>? arrange = null, FakeSyncAccount? account = null, bool load = true)
+        double width, Func<TodayHarnessContext, Task>? arrange = null, FakeSyncAccount? account = null, bool load = true,
+        bool inShell = false)
     {
         var context = new TodayHarnessContext();
         if (arrange is not null)
@@ -88,6 +91,12 @@ public static class TodayViewHarness
         Application.Current.Resources["IconGeometry"] = new IconKeyToGeometryConverter();
         var view = new TodayView { DataContext = page };
         var window = new Window { Width = width, Height = Height, Content = view, RequestedThemeVariant = ThemeVariant.Dark };
+        if (inShell)
+        {
+            // Como o DataTemplate do App.axaml: o shell mostra a página atual com o TodayView.
+            window.DataTemplates.Add(new FuncDataTemplate<TodayPageViewModel>((_, _) => view = new TodayView()));
+            window.Content = new ShellView { DataContext = new ShellViewModel([page]) };
+        }
         // Os mesmos recursos e estilos do App.axaml (o tema Fluent vem do app headless).
         window.Resources.MergedDictionaries.Add(new ResourceInclude(new Uri("avares://SlimeGoals.App/")) { Source = new Uri("avares://SlimeGoals.App/Styles/Theme.axaml") });
         window.Styles.Add(new StyleInclude(new Uri("avares://SlimeGoals.App/")) { Source = new Uri("avares://SlimeGoals.App/Styles/Controls.axaml") });

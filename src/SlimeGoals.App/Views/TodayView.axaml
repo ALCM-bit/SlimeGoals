@@ -4,7 +4,8 @@
              xmlns:vm="using:SlimeGoals.App.ViewModels"
              xmlns:services="using:SlimeGoals.Core.Services"
              x:Class="SlimeGoals.App.Views.TodayView"
-             x:DataType="vm:TodayPageViewModel">
+             x:DataType="vm:TodayPageViewModel"
+             views:TodayPageScope.Page="{Binding}">
   <UserControl.Resources>
     <!-- Cada cartão fica num CollapseDecorator, com a margem de baixo dentro dele: ao sair da vista a caixa fecha a
          altura toda, sem sobrar o vão da margem (spec Concluidas_no_Hoje_v1 §4, "A animação") -->
@@ -1127,12 +1128,5 @@
         </Grid>
       </ScrollViewer>
     </DockPanel>
-
-    <!-- Detalhes da meta (specs/Descricao_e_etapas_v1.md §4.7) sobre a página: o fundo escurecido fecha ao toque. Janela
-         centrada no layout largo, folha presa embaixo no estreito (classe sheet e altura postas pelo code-behind) -->
-    <Panel x:Name="DetailsOverlay" IsVisible="{Binding Details, Converter={x:Static ObjectConverters.IsNotNull}}">
-      <Border Classes="goal-details-scrim" Tapped="OnScrimTapped" />
-      <views:GoalDetailsView x:Name="DetailsView" DataContext="{Binding Details}" />
-    </Panel>
   </Panel>
 </UserControl>

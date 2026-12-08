@@ -28,14 +28,14 @@
     <Panel Classes="secondary">
       <Button Classes="ghost icon" Margin="8,0,0,0" AutomationProperties.Name="Desmarcar" ToolTip.Tip="Desmarcar"
               IsVisible="{Binding IsCompletion}" IsEnabled="{Binding IsMet}"
-              Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).UncompleteCommand}"
+              Command="{Binding $self.(views:TodayPageScope.Page).UncompleteCommand}"
               CommandParameter="{Binding}">
         <Path Classes="btn-icon" Data="{StaticResource IconX}" />
       </Button>
     </Panel>
     <Button Classes="primary icon" Margin="8,0,0,0" AutomationProperties.Name="Feito" ToolTip.Tip="Marcar como feito"
             IsVisible="{Binding IsCompletion}" IsEnabled="{Binding !IsMet}"
-            Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).CompleteCommand}"
+            Command="{Binding $self.(views:TodayPageScope.Page).CompleteCommand}"
             CommandParameter="{Binding}">
       <Path Classes="btn-icon" Data="{StaticResource IconCheck}" />
     </Button>
@@ -43,14 +43,14 @@
     <Panel Classes="secondary">
       <Button Classes="ghost icon" Margin="8,0,0,0" IsVisible="{Binding IsQuantity}"
               AutomationProperties.Name="Remover 1" ToolTip.Tip="Remover 1"
-              Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).DecrementCommand}"
+              Command="{Binding $self.(views:TodayPageScope.Page).DecrementCommand}"
               CommandParameter="{Binding}">
         <Path Classes="btn-icon" Data="{StaticResource IconMinus}" />
       </Button>
     </Panel>
     <Button Classes="primary icon" Margin="8,0,0,0" IsVisible="{Binding IsQuantity}"
             AutomationProperties.Name="Adicionar 1" ToolTip.Tip="Adicionar 1"
-            Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).IncrementCommand}"
+            Command="{Binding $self.(views:TodayPageScope.Page).IncrementCommand}"
             CommandParameter="{Binding}">
       <Path Classes="btn-icon" Data="{StaticResource IconPlus}" />
     </Button>
@@ -60,14 +60,14 @@
     <Panel Classes="row-only secondary">
       <Button Classes="ghost icon" Margin="8,0,0,0" AutomationProperties.Name="Lançar tempo" ToolTip.Tip="Lançar ou remover tempo"
               IsVisible="{Binding IsDuration}"
-              Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).OpenPanelCommand}"
+              Command="{Binding $self.(views:TodayPageScope.Page).OpenPanelCommand}"
               CommandParameter="{Binding}">
         <Path Classes="btn-icon" Data="{StaticResource IconEllipsis}" />
       </Button>
     </Panel>
     <Button Classes="primary icon" Margin="8,0,0,0" AutomationProperties.Name="Iniciar cronômetro" ToolTip.Tip="Iniciar cronômetro"
             IsEnabled="{Binding CanStartTimer}"
-            Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).StartTimerCommand}"
+            Command="{Binding $self.(views:TodayPageScope.Page).StartTimerCommand}"
             CommandParameter="{Binding}">
       <Button.IsVisible>
         <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -79,7 +79,7 @@
     </Button>
     <!-- No modo de troca, Trocar e Cancelar ocupam o lugar de ⇄ e ■ (abaixo do campo) -->
     <Button Classes="danger-solid icon" Margin="8,0,0,0" AutomationProperties.Name="Parar cronômetro" ToolTip.Tip="Parar cronômetro"
-            Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).StopTimerCommand}"
+            Command="{Binding $self.(views:TodayPageScope.Page).StopTimerCommand}"
             CommandParameter="{Binding}">
       <Button.IsVisible>
         <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -93,7 +93,7 @@
     <Panel Classes="card-only secondary">
       <Button Classes="ghost icon" Margin="8,0,0,0" AutomationProperties.Name="Lançar tempo" ToolTip.Tip="Lançar ou remover tempo"
               IsVisible="{Binding IsDuration}"
-              Command="{Binding $parent[views:TodayView].((vm:TodayPageViewModel)DataContext).OpenPanelCommand}"
+              Command="{Binding $self.(views:TodayPageScope.Page).OpenPanelCommand}"
               CommandParameter="{Binding}">
         <Path Classes="btn-icon" Data="{StaticResource IconEllipsis}" />
       </Button>

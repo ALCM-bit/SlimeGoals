@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -33,6 +34,9 @@ public sealed partial class ShellViewModel : ObservableObject
         _currentPage = Pages[0];
         _currentPage.Activate();
         navigator?.Requested += Show;
+        // Os detalhes da meta abertos no Hoje ficam sobre a tela inteira, na camada do shell (DetailsPage).
+        foreach (var today in Pages.OfType<TodayPageViewModel>())
+            today.PropertyChanged += OnTodayPropertyChanged;
         SidebarLoad = LoadSidebarAsync();
     }
 
@@ -66,7 +70,29 @@ public sealed partial class ShellViewModel : ObservableObject
                 return;
             left.Deactivate();
             value.Activate();
+            OnPropertyChanged(nameof(DetailsPage));
         }
+    }
+
+    /// <summary>
+    /// A página Hoje, se ela é a atual e tem os detalhes de uma meta abertos (specs/Descricao_e_etapas_v1.md §4.7): o
+    /// shell os mostra sobre a tela inteira, com a barra lateral ou a navegação inferior por baixo do fundo escurecido.
+    /// </summary>
+    public TodayPageViewModel? DetailsPage => CurrentPage is TodayPageViewModel { Details: not null } today ? today : null;
+
+    private void OnTodayPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(TodayPageViewModel.Details) && ReferenceEquals(sender, CurrentPage))
+            OnPropertyChanged(nameof(DetailsPage));
+    }
+
+    /// <summary>Esc, ✕ e o toque no fundo fecham os detalhes abertos; sem eles, nada muda.</summary>
+    public bool CloseDetails()
+    {
+        if (DetailsPage is not { } today)
+            return false;
+        today.CloseDetailsCommand.Execute(null);
+        return true;
     }
 
     /// <summary>"Sair" só aparece onde a plataforma permite encerrar o app.</summary>

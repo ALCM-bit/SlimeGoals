@@ -27,13 +27,7 @@ public partial class TodayView : UserControl
         AddHandler(PointerPressedEvent, (_, _) => _pointerDown = true, RoutingStrategies.Tunnel, handledEventsToo: true);
         // Depois do Click do botão solto (que roda na bolha, antes de chegar aqui).
         AddHandler(PointerReleasedEvent, OnPointerReleasedAfterClick, RoutingStrategies.Bubble, handledEventsToo: true);
-        // Esc fecha os detalhes da meta; o dos campos da tarefa, acima, chega antes e fica com o dele.
-        AddHandler(KeyDownEvent, OnDetailsKeyDown);
-        SizeChanged += (_, e) =>
-        {
-            ApplyLayout(e.NewSize.Width);
-            FitDetails(e.NewSize.Height);
-        };
+        SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width);
     }
 
     private TodayLayoutMode? _mode;
@@ -51,8 +45,6 @@ public partial class TodayView : UserControl
         PageRoot.Classes.Set("phone", mode == TodayLayoutMode.Phone);
         PageRoot.Classes.Set("top", mode == TodayLayoutMode.Top);
         PageRoot.Classes.Set("side", mode == TodayLayoutMode.Side);
-        // Os detalhes da meta: folha presa embaixo no celular, janela centrada nas outras formas (spec §4.7).
-        DetailsView.Classes.Set("sheet", mode == TodayLayoutMode.Phone);
         PageGrid.ColumnDefinitions = new ColumnDefinitions(mode == TodayLayoutMode.Side ? "*,320" : "*");
         Summary.ColumnDefinitions = new ColumnDefinitions(mode == TodayLayoutMode.Top ? "2*,3*" : "*");
         // A linha de "Esta semana" só existe ao lado: vazia, ela ainda levaria o espaçamento entre linhas.
@@ -65,10 +57,6 @@ public partial class TodayView : UserControl
         // lista (spec Abertura e sincronização §4). Também uma só, que troca de pai.
         MoveTo(SyncBandBox, mode == TodayLayoutMode.Phone ? SyncBandSlot : SyncBandMainSlot);
     }
-
-    /// <summary>A folha do celular vai até 85% da altura da página; a janela das outras formas, até a altura toda.</summary>
-    private void FitDetails(double height) =>
-        DetailsView.MaxHeight = _mode == TodayLayoutMode.Phone && height > 0 ? height * 0.85 : double.PositiveInfinity;
 
     private static void MoveTo(Control control, Panel host)
     {
@@ -148,9 +136,6 @@ public partial class TodayView : UserControl
         }
         else if (e.PropertyName == nameof(TodayPageViewModel.SyncBanner))
             ApplySyncBand();
-        else if (e.PropertyName == nameof(TodayPageViewModel.Details) && _page?.Details is not null)
-            // O foco entra nos detalhes: o Esc chega aqui mesmo depois de um toque, que não deixa foco no cartão.
-            Dispatcher.UIThread.Post(DetailsView.FocusClose, DispatcherPriority.Loaded);
     }
 
     /// <summary>
@@ -163,21 +148,6 @@ public partial class TodayView : UserControl
             || DataContext is not TodayPageViewModel page || !TodayCardTap.OpensDetails(source, card))
             return;
         page.OpenDetailsCommand.Execute(item);
-        e.Handled = true;
-    }
-
-    /// <summary>O toque no fundo escurecido fecha os detalhes.</summary>
-    private void OnScrimTapped(object? sender, TappedEventArgs e)
-    {
-        (DataContext as TodayPageViewModel)?.CloseDetailsCommand.Execute(null);
-        e.Handled = true;
-    }
-
-    private void OnDetailsKeyDown(object? sender, KeyEventArgs e)
-    {
-        if (e.Key != Key.Escape || DataContext is not TodayPageViewModel { Details: not null } page)
-            return;
-        page.CloseDetailsCommand.Execute(null);
         e.Handled = true;
     }
 
