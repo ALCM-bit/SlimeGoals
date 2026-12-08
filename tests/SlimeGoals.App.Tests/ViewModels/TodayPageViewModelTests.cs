@@ -528,6 +528,62 @@ public class TodayPageViewModelTests
     }
 
     [Fact]
+    public async Task Return_to_today_reloads_tags_of_the_open_editor()
+    {
+        await SeedTagsAndGoal();
+        var page = NewPage();
+        await page.LoadCommand.ExecuteAsync(null);
+        page.OpenDetailsCommand.Execute(Card(page, "Inglês"));
+        await page.EditFromDetailsCommand.ExecuteAsync(null);
+        var editor = page.Editor!;
+        await editor.Tags.ReloadCommand.ExecuteAsync(null);
+        editor.Tags.Chips.Select(c => c.Name).Should().Equal("estudos", "tarefas");
+
+        var tags = new TagService(_tagRepo, _goals, _time);
+        await tags.RenameAsync("estudos", "aulas");
+        await tags.DeleteAsync("tarefas");
+        page.Activate();
+
+        await WaitUntilAsync(() => editor.Tags.Chips.Select(c => c.Name).SequenceEqual(["aulas"]));
+    }
+
+    [Fact]
+    public async Task Data_change_with_open_editor_reloads_its_tags()
+    {
+        await SeedTagsAndGoal();
+        var page = NewPage();
+        await page.LoadCommand.ExecuteAsync(null);
+        page.OpenDetailsCommand.Execute(Card(page, "Inglês"));
+        await page.EditFromDetailsCommand.ExecuteAsync(null);
+        var editor = page.Editor!;
+        await editor.Tags.ReloadCommand.ExecuteAsync(null);
+
+        await new TagService(_tagRepo, _goals, _time).DeleteAsync("tarefas");
+        _changes.NotifyChanged();
+
+        await WaitUntilAsync(() => editor.Tags.Chips.Select(c => c.Name).SequenceEqual(["estudos"]));
+    }
+
+    [Fact]
+    public async Task Deactivate_closes_the_details()
+    {
+        await CreateWithSteps("Inglês", 2);
+        var (page, _) = await OpenDetails("Inglês");
+
+        page.Deactivate();
+
+        page.Details.Should().BeNull();
+    }
+
+    private async Task SeedTagsAndGoal()
+    {
+        var tags = new TagService(_tagRepo, _goals, _time);
+        await tags.CreateAsync("estudos");
+        await tags.CreateAsync("tarefas");
+        await CreateWithSteps("Inglês", 2);
+    }
+
+    [Fact]
     public async Task TryGoBack_cancels_editor_then_closes_details_then_returns_false()
     {
         await CreateWithSteps("Inglês", 2);

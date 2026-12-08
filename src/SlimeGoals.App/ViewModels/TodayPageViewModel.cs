@@ -478,11 +478,14 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         ShowCompleted = false;
         _settleNextLoad = true;
         LoadCommand.Execute(null);
+        // O editor sobrevive à ida a Configurações › Tags: na volta, cores, nomes e exclusões de lá já aparecem nos chips.
+        Editor?.Tags.ReloadCommand.Execute(null);
     }
 
     /// <summary>Fora do Hoje, o "em X min" do cartão para; a recarga do <see cref="Activate"/> o põe de volta.</summary>
     public override void Deactivate()
     {
+        Details = null;
         _minuteTicker?.Dispose();
         _minuteTicker = null;
         EndMotion();
@@ -505,7 +508,12 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
                     Volatile.Write(ref _missedChange, 1);
                     return;
                 }
-                OnUi(() => LoadCommand.Execute(null));
+                OnUi(() =>
+                {
+                    LoadCommand.Execute(null);
+                    // Mudança de fora (sincronização, outro processo) com o editor aberto: tag excluída sai da seleção.
+                    Editor?.Tags.ReloadCommand.Execute(null);
+                });
             };
             Filter.PropertyChanged += (_, e) =>
             {
