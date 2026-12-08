@@ -91,7 +91,11 @@
                                 CommandParameter="{Binding}">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
                       <Border Classes="step-box">
-                        <Path Classes="step-check" Data="{StaticResource IconCheck}" />
+                        <Viewbox Width="14" Height="14">
+                          <Canvas Width="24" Height="24">
+                            <Path Classes="step-check" Data="{StaticResource IconCheck}" />
+                          </Canvas>
+                        </Viewbox>
                       </Border>
                       <TextBlock Grid.Column="1" Classes="step-text" Text="{Binding Text}" />
                     </Grid>

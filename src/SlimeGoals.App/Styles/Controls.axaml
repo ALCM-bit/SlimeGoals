@@ -1270,16 +1270,13 @@
     <Setter Property="BorderBrush" Value="{DynamicResource Primary}" />
     <Setter Property="Background" Value="{DynamicResource Primary}" />
   </Style>
+  <!-- Ícone no quadro de 24 dentro de um Viewbox, como os outros: com Stretch
+       o Path encosta o desenho no canto e o ✓ sai do centro da caixa. -->
   <Style Selector="Path.step-check">
-    <Setter Property="Width" Value="14" />
-    <Setter Property="Height" Value="14" />
-    <Setter Property="Stretch" Value="Uniform" />
-    <Setter Property="StrokeThickness" Value="2.6" />
+    <Setter Property="StrokeThickness" Value="4" />
     <Setter Property="StrokeLineCap" Value="Round" />
     <Setter Property="StrokeJoin" Value="Round" />
     <Setter Property="Stroke" Value="{DynamicResource OnPrimary}" />
-    <Setter Property="HorizontalAlignment" Value="Center" />
-    <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="IsVisible" Value="False" />
   </Style>
   <Style Selector="ToggleButton.step-row:checked Path.step-check">
