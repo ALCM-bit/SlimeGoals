@@ -151,6 +151,41 @@ public partial class TodayView : UserControl
         e.Handled = true;
     }
 
+    /// <summary>
+    /// ← e → com o foco no cartão da próxima notificação (ou numa das setas dele) passam pelas posições, como as setas
+    /// (spec Carrossel_de_notificacoes_v1 §4). Nas pontas a tecla não faz nada, mas fica com o cartão: não leva o foco
+    /// para outro controle.
+    /// </summary>
+    private void OnNotificationCardKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Left or Key.Right) || e.KeyModifiers != KeyModifiers.None
+            || DataContext is not TodayPageViewModel { HasManyNotifications: true } page)
+            return;
+        var command = e.Key == Key.Left ? page.ShowPreviousNotificationCommand : page.ShowNextNotificationCommand;
+        if (command.CanExecute(null))
+            command.Execute(null);
+        e.Handled = true;
+    }
+
+    // O deslize em andamento: o reconhecedor manda um evento a cada movimento do dedo, e o cartão passa uma posição só.
+    private int? _notificationSwipe;
+
+    /// <summary>
+    /// Arrastar o dedo no cartão para a esquerda mostra a seguinte; para a direita, a anterior (spec §4). O reconhecedor
+    /// só começa depois de 40 px na horizontal e não liga para o mouse: o toque curto e o clique nas setas ficam como estão.
+    /// </summary>
+    private void OnNotificationCardSwipe(object? sender, SwipeGestureEventArgs e)
+    {
+        if (e.Id == _notificationSwipe || e.SwipeDirection is not (SwipeDirection.Left or SwipeDirection.Right)
+            || DataContext is not TodayPageViewModel { HasManyNotifications: true } page)
+            return;
+        _notificationSwipe = e.Id;
+        var command = e.SwipeDirection == SwipeDirection.Left ? page.ShowNextNotificationCommand : page.ShowPreviousNotificationCommand;
+        if (command.CanExecute(null))
+            command.Execute(null);
+        e.Handled = true;
+    }
+
     /// <summary>Tira o esqueleto; se ele estava na tela, a página entra esmaecendo (<see cref="TodaySyncTiming.SkeletonFade"/>).</summary>
     private void LeaveSkeleton()
     {

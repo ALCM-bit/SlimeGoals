@@ -72,6 +72,7 @@ A ferramenta grava um PNG por página, no tamanho do celular (412×915) e no do 
 | `time` | só a aba Tempo (Pomodoro), em quatro tamanhos |
 | `account` | a seção de conta, sobre uma conta falsa e sem rede |
 | `today-details` | os detalhes da meta com etapas (folha no celular, janela no desktop) e o cartão com o indicador, a 320, 360, 412 e 1100 px; também no `all` |
+| `today-notifications` | o carrossel da próxima notificação no Hoje, na primeira posição e na segunda, a 320, 360, 412, 900 e 1100 px; também no `all` |
 | `sync-warning` | a tela Hoje com o aviso de sincronização parada (320, 360, 412 e 1100 de largura) |
 | `loading` | a abertura do Hoje com a conta sincronizando: o esqueleto (320, 360, 900 e 1440 de largura), a faixa "Sincronizando…" e o aviso de falha (320, 360 e 1440) |
 | `wide` | a tela Hoje numa janela larga (1440×900, 1920×1080 e 2544×1358), na janela do app, com o zoom e o resumo na coluna da direita |

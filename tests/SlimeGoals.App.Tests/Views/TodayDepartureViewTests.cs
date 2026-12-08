@@ -28,12 +28,13 @@ public sealed class TodayDepartureViewTests
     private static readonly TimeSpan UntilCollapse = TodayListMotion.BarFill + TodayListMotion.Hold;
 
     // Posição e tamanho dos cartões na main antes do CollapseDecorator (três metas abertas), no celular a 320, 360 e
-    // 412 e no desktop a 1100: o decorator não pode mexer em 1 px. De um cartão ao seguinte, a altura e a margem.
+    // 412 e no desktop a 1100: o decorator não pode mexer em 1 px. De um cartão ao seguinte, a altura e a margem. As
+    // três metas com lembrete põem o carrossel, em duas linhas, no cartão da próxima notificação.
     [Theory]
-    [InlineData(320, 467, 290, 116, 10)]
-    [InlineData(360, 470, 330, 116, 10)]
-    [InlineData(412, 470, 382, 116, 10)]
-    [InlineData(1100, 140, 734, 86, 14)]
+    [InlineData(320, 491, 290, 116, 10)]
+    [InlineData(360, 494, 330, 116, 10)]
+    [InlineData(412, 494, 382, 116, 10)]
+    [InlineData(1100, 164, 734, 86, 14)]
     public Task Cards_keep_their_geometry(double width, double top, double cardWidth, double cardHeight, double margin) =>
         HeadlessFluent.Session.Dispatch(async () =>
         {
