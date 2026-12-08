@@ -15,7 +15,7 @@ public sealed class GoalRepository(SqliteConnectionFactory db) : IGoalRepository
                color AS Color, reminder_every_min AS ReminderEveryMin, active_from AS ActiveFrom,
                active_until AS ActiveUntil, active_days AS ActiveDays, start_date AS StartDate,
                end_date AS EndDate, created_at AS CreatedAt, updated_at AS UpdatedAt,
-               archived_at AS ArchivedAt, deleted_at AS DeletedAt
+               archived_at AS ArchivedAt, deleted_at AS DeletedAt, description AS Description, steps AS Steps
         FROM goals
         """;
 
@@ -28,10 +28,10 @@ public sealed class GoalRepository(SqliteConnectionFactory db) : IGoalRepository
         await c.ExecuteAsync(new CommandDefinition("""
             INSERT INTO goals (id, title, recurrence, target, measure, unit, icon, color, reminder_every_min, active_from,
                                active_until, active_days, start_date, end_date, created_at, updated_at,
-                               archived_at, deleted_at)
+                               archived_at, deleted_at, description, steps)
             VALUES (@Id, @Title, @Recurrence, @Target, @Measure, @Unit, @Icon, @Color, @ReminderEveryMin, @ActiveFrom,
                     @ActiveUntil, @ActiveDays, @StartDate, @EndDate, @CreatedAt, @UpdatedAt,
-                    @ArchivedAt, @DeletedAt)
+                    @ArchivedAt, @DeletedAt, @Description, @Steps)
             """, GoalRow.FromDomain(goal), tx, cancellationToken: ct));
         await SyncOutbox.EnqueueAsync(c, tx, goal.Id, SyncOutbox.Goal, ct);
         await TagRows.WriteAsync(c, tx, tagChanges, ct);
@@ -49,7 +49,7 @@ public sealed class GoalRepository(SqliteConnectionFactory db) : IGoalRepository
                    color = @Color, reminder_every_min = @ReminderEveryMin, active_from = @ActiveFrom,
                    active_until = @ActiveUntil, active_days = @ActiveDays, start_date = @StartDate,
                    end_date = @EndDate, updated_at = @UpdatedAt,
-                   archived_at = @ArchivedAt, deleted_at = @DeletedAt
+                   archived_at = @ArchivedAt, deleted_at = @DeletedAt, description = @Description, steps = @Steps
             WHERE id = @Id
             """, GoalRow.FromDomain(goal), tx, cancellationToken: ct));
 

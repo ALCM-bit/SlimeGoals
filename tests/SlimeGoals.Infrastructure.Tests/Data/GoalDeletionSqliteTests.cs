@@ -61,6 +61,49 @@ public class GoalDeletionSqliteTests : IDisposable
     }
 
     [Fact]
+    public async Task Deleting_goal_removes_step_checks_and_queues_deletion_of_known_ones()
+    {
+        _db.Anchor.Execute("UPDATE sync_state SET enabled = 1");
+        var goal = NewGoal();
+        var other = NewGoal();
+        await Goals.AddAsync(goal);
+        await Goals.AddAsync(other);
+        var checks = new StepCheckRepository(_db.Factory);
+        var known = StepCheckFor(goal);
+        var unsent = StepCheckFor(goal);
+        var keptCheck = StepCheckFor(other);
+        foreach (var c in new[] { known, unsent, keptCheck })
+            await checks.SaveAsync(c);
+        // Só a marca "known" já está no servidor; a outra nunca foi enviada.
+        _db.Anchor.Execute("DELETE FROM sync_outbox");
+        _db.Anchor.Execute("INSERT INTO sync_records (record_id, kind, seq, record_key) VALUES (@Id, 'step_check', 5, 'k')",
+            new { Id = known.Id.ToString("D") });
+        await checks.SaveAsync(unsent with { UpdatedAt = T0.AddMinutes(1) });
+
+        await Goals.DeleteAsync(goal.Id);
+
+        Count("step_checks", goal).Should().Be(0);
+        Count("step_checks", other).Should().Be(1);
+        var queue = _db.Anchor.Query("SELECT record_id, kind, op, base_seq FROM sync_outbox").ToList();
+        var item = queue.Should().ContainSingle().Subject;
+        ((string)item.record_id).Should().Be(known.Id.ToString("D"));
+        ((string)item.kind).Should().Be("step_check");
+        ((string)item.op).Should().Be("delete");
+        ((long)item.base_seq).Should().Be(5);
+    }
+
+    private static StepCheck StepCheckFor(Goal goal)
+    {
+        var stepId = Guid.NewGuid();
+        var day = new DateOnly(2026, 12, 8);
+        return new StepCheck
+        {
+            Id = StepCheckIds.For(goal.Id, stepId, day), GoalId = goal.Id, StepId = stepId, PeriodStart = day,
+            Checked = true, UpdatedAt = T0,
+        };
+    }
+
+    [Fact]
     public async Task Delete_keeps_the_timer_of_another_goal()
     {
         var goal = await AddWithEverythingLinked(Goals, Checkins, Log);

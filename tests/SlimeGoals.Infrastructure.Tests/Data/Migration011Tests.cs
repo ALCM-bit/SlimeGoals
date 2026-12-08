@@ -25,7 +25,7 @@ public class Migration011Tests
         InsertGoal(c, "g3", "amber");
         InsertGoal(c, "g4", "green");
 
-        MigrationRunner.Migrate(c).Should().Be(11);
+        MigrationRunner.Migrate(c).Should().Be(12);
 
         c.Query<string>("SELECT color FROM goals ORDER BY id").Should().Equal("#B9A3F0", "#F0A3C4", "#E8B86D", "#7FD1AE");
         c.Query<string>("SELECT color FROM tags ORDER BY name").Should().Equal("#B9A3F0", "#7FD1AE", "#E8B86D");

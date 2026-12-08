@@ -12,14 +12,16 @@ internal static class SyncOutbox
     public const string Checkin = "checkin";
     public const string Tag = "tag";
     public const string GoalTag = "goal_tag";
+    public const string StepCheck = "step_check";
 
-    /// <summary>O tipo do registro a partir da coluna <c>kind</c>. O CHECK da tabela só aceita os quatro nomes.</summary>
+    /// <summary>O tipo do registro a partir da coluna <c>kind</c>. O CHECK da tabela só aceita os cinco nomes.</summary>
     public static SyncRecordKind KindOf(string name) => name switch
     {
         Goal => SyncRecordKind.Goal,
         Checkin => SyncRecordKind.Checkin,
         Tag => SyncRecordKind.Tag,
         GoalTag => SyncRecordKind.GoalTag,
+        StepCheck => SyncRecordKind.StepCheck,
         _ => throw new ArgumentOutOfRangeException(nameof(name), name, "Tipo de registro desconhecido."),
     };
 
@@ -30,6 +32,7 @@ internal static class SyncOutbox
         SyncRecordKind.Checkin => Checkin,
         SyncRecordKind.Tag => Tag,
         SyncRecordKind.GoalTag => GoalTag,
+        SyncRecordKind.StepCheck => StepCheck,
         _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "Tipo de registro desconhecido."),
     };
 
@@ -70,7 +73,7 @@ internal static class SyncOutbox
     }
 
     /// <summary>
-    /// Leva a exclusão da meta, de seus registros e de suas ligações com tags para a fila. Chamar antes dos DELETE, com os registros
+    /// Leva a exclusão da meta, de seus registros, de suas ligações com tags e das marcas de etapas para a fila. Chamar antes dos DELETE, com os registros
     /// ainda presentes. O que o servidor já conhece vira exclusão; o que nunca foi enviado só sai da fila.
     /// </summary>
     public static async Task EnqueueGoalDeletionAsync(SqliteConnection c, IDbTransaction tx, Guid goalId, CancellationToken ct)
@@ -87,6 +90,8 @@ internal static class SyncOutbox
                   UNION ALL
                   SELECT id, 'goal_tag' AS kind FROM goal_tags WHERE goal_id = @Id
                   UNION ALL
+                  SELECT id, 'step_check' AS kind FROM step_checks WHERE goal_id = @Id
+                  UNION ALL
                   SELECT id, 'goal' AS kind FROM goals WHERE id = @Id) t
             JOIN sync_records r ON r.record_id = t.id
             WHERE 1
@@ -94,7 +99,8 @@ internal static class SyncOutbox
             DELETE FROM sync_outbox
             WHERE record_id NOT IN (SELECT record_id FROM sync_records)
               AND (record_id = @Id OR record_id IN (SELECT id FROM checkins WHERE goal_id = @Id)
-                   OR record_id IN (SELECT id FROM goal_tags WHERE goal_id = @Id));
+                   OR record_id IN (SELECT id FROM goal_tags WHERE goal_id = @Id)
+                   OR record_id IN (SELECT id FROM step_checks WHERE goal_id = @Id));
             INSERT OR IGNORE INTO sync_tombstones (goal_id) VALUES (@Id);
             DELETE FROM sync_pending WHERE goal_id = @Id;
             """, parameters, tx, cancellationToken: ct));

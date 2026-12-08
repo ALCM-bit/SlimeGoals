@@ -32,6 +32,10 @@ internal sealed class GoalRow
     public required string UpdatedAt { get; init; }
     public string? ArchivedAt { get; init; }
     public string? DeletedAt { get; init; }
+    public string? Description { get; init; }
+
+    /// <summary>Etapas em JSON (<see cref="StepsJson"/>).</summary>
+    public string Steps { get; init; } = "[]";
 
     public static GoalRow FromDomain(Goal g) => new()
     {
@@ -64,6 +68,8 @@ internal sealed class GoalRow
         UpdatedAt = Instant(g.UpdatedAt),
         ArchivedAt = g.ArchivedAt is { } a ? Instant(a) : null,
         DeletedAt = g.DeletedAt is { } d ? Instant(d) : null,
+        Description = g.Description,
+        Steps = StepsJson.Write(g.Steps),
     };
 
     public Goal ToDomain() => new()
@@ -97,6 +103,8 @@ internal sealed class GoalRow
         UpdatedAt = ParseInstant(UpdatedAt),
         ArchivedAt = ArchivedAt is null ? null : ParseInstant(ArchivedAt),
         DeletedAt = DeletedAt is null ? null : ParseInstant(DeletedAt),
+        Description = Description,
+        Steps = StepsJson.Read(Steps),
     };
 
     private static string Instant(DateTimeOffset value) => SqlText.Instant(value);
