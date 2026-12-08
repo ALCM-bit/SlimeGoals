@@ -88,6 +88,7 @@ public class AppServiceCollectionExtensionsTests
             .AddSingleton<ITimerRepository>(timers)
             .AddSingleton<IReminderLogRepository>(log)
             .AddSingleton<ITagRepository>(tags)
+            .AddSingleton<IStepCheckRepository>(new InMemoryStepCheckRepository())
             .AddSingleton<IGoalRepository>(new InMemoryGoalRepository(checkins, log, timers, tags))
             .AddSingleton<IFocusSessionRepository>(new InMemoryFocusSessionRepository(checkins, timers))
             .AddSingleton<ISettingsRepository>(new InMemorySettingsRepository())

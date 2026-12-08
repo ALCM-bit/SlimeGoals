@@ -28,6 +28,7 @@ public static class AppServiceCollectionExtensions
         services.AddSingleton<TagService>();
         services.AddSingleton<TagsSettingsViewModel>();
         services.AddSingleton<CheckinService>();
+        services.AddSingleton<StepCheckService>();
         services.AddSingleton<TimerService>();
         services.AddSingleton<FocusService>();
         services.AddSingleton<AppSettings>();
