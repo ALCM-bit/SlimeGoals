@@ -199,9 +199,11 @@ Desktop, com `XDG_DATA_HOME=/tmp/slimegoals-dev/data XDG_CONFIG_HOME=/tmp/slimeg
 - [ ] Os botões do cartão (iniciar, mais, concluir) não abrem os detalhes.
 - [ ] Esc fecha os detalhes, de qualquer ponto da tela.
 - [ ] "Editar meta" abre a página da meta e, ao sair, volta para o Hoje.
+- [ ] Editor aberto pelo Hoje → "Gerenciar tags" → renomear ou recolorir uma tag e excluir outra → voltar: o Hoje reabre com o editor ainda aberto e os chips atualizados (a tag excluída some da seleção).
+- [ ] Editor aberto pelo Pomodoro → "Gerenciar tags" → voltar: a aba Tempo mostra o editor ainda visível.
 
 Emulador (`adb -s emulator-5554`, sempre com o alvo):
 
 - [ ] A folha abre pelo cartão; o "voltar" do Android a fecha.
-- [ ] Uma meta com 20 etapas rola dentro da folha.
-- [ ] Marcar uma etapa no emulador e ver a marca chegar ao desktop pela sincronização.
+- [ ] Uma meta com 20 etapas rola dentro da folha (crie a meta e adicione as 20 etapas na página da meta, no próprio emulador).
+- [ ] Marcar uma etapa no emulador e ver a marca chegar ao desktop pela sincronização (os dois precisam entrar na conta do servidor de desenvolvimento; ver `docs/servidor.md`).

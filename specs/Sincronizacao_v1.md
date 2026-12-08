@@ -31,7 +31,7 @@ As mesmas metas e registros aparecem em todos os aparelhos de uma pessoa, sem qu
 
 | Dado | Sincroniza | Conflito |
 |---|---|---|
-| `goals` | Sim | Vence o `updated_at` mais novo; empate, o maior id de aparelho. A meta inteira, não campo a campo. Descrição e etapas no conteúdo desde o formato 5; meta de formato ≤ 4 que vence mantém as locais e volta para a fila |
+| `goals` | Sim | Vence o `updated_at` mais novo; empate, o maior id de aparelho. A meta inteira, não campo a campo. Descrição e etapas no conteúdo desde o formato 5; meta de formato ≤ 4 que vence mantém as locais e volta para a fila com `updated_at` = o remoto + 1 ms |
 | `checkins` | Sim | Só são acrescentados, e ajuste é valor negativo. A exceção são as compensações concorrentes: vale a mais recente |
 | Exclusão de meta | Sim | Vence qualquer edição e apaga os registros da meta |
 | `tags` | Sim | Vence o `updated_at` mais novo; exclusão é campo do conteúdo (`Tags_v1.md` §4.4). Formato 3 |
@@ -95,7 +95,7 @@ Migração `006_sync_engine.sql`:
 - Versão de formato desconhecida pausa a sincronização, com o aviso "atualize o app". `last_seq` não avança e nada se perde.
 - Desde os segundos nas metas de tempo (`Segundos_nas_metas_de_tempo_v1.md`), o app grava o formato 2 e lê os formatos 1 e 2. O formato 1 guarda minutos: o leitor multiplica por 60 nas metas de duração e nos registros delas, inclusive os que esperam a meta em `sync_pending`. Versão fora de 1–2 continua pausando com "atualize o app". Desde as tags (`Tags_v1.md`), o app grava o formato 3 e lê os formatos 1 a 3: a meta e o registro têm o mesmo conteúdo do formato 2, e o formato 3 só acrescenta os tipos `tag` e `goal_tag`. Versão fora de 1–3 pausa com o mesmo aviso. Desde a descrição e as etapas (`Descricao_e_etapas_v1.md`), o app grava o formato 5 e lê os formatos 1 a 5: só o formato 5 traz a descrição e as etapas da meta e o tipo `step_check` (a marca de uma etapa num período). Versão fora de 1–5 pausa com o mesmo aviso.
 - Um `DataChangeNotifier.Defer` agrupa a página num único aviso.
-- Dados aplicados não voltam para a fila (inclusive a exclusão recebida, que usa o caminho sem fila).
+- Dados aplicados não voltam para a fila (inclusive a exclusão recebida, que usa o caminho sem fila), com uma exceção além da exclusão: a meta de formato ≤ 4 que vence e mantém a descrição e as etapas locais volta para a fila com `updated_at` = o do remoto + 1 ms, para que a versão completa chegue aos outros aparelhos (`Descricao_e_etapas_v1.md` §4.3.6).
 
 **Quando roda:** ao abrir o app, 5 s depois da última mudança, a cada 15 min com o app aberto, a pedido pelo botão "Sincronizar agora" e, no Android, ao voltar ao primeiro plano. Mudança é todo aviso do `DataChangeNotifier`, inclusive o de uma página aplicada: depois de baixar algo, roda mais um ciclo, que normalmente não encontra nada e não avisa. Falhas repetem com espera crescente, de 30 s até 15 min. Uma mudança durante essa espera a encurta para 5 s, e a contagem de falhas continua. Página que não foi aplicada não avisa, então não encurta a espera. Um ciclo automático que encontra outro em andamento (o do botão ou o do "Sair") tenta de novo 5 s depois (decisões do botão Sincronizar agora, na seção 6).
 
