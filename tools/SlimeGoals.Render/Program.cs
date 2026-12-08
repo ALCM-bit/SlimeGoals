@@ -18,9 +18,9 @@ using SlimeGoals.Sync;
 using ScrollViewer = Avalonia.Controls.ScrollViewer;
 using Window = Avalonia.Controls.Window;
 
-if (args.Length < 1 || args.Length > 2 || (args.Length == 2 && args[1] is not ("phone" or "desktop" or "all" or "mascot" or "narrow" or "time" or "account" or "mini" or "sync-warning" or "today-filter" or "today-details" or "wide" or "seed" or "sidebar" or "loading")))
+if (args.Length < 1 || args.Length > 2 || (args.Length == 2 && args[1] is not ("phone" or "desktop" or "all" or "mascot" or "narrow" or "time" or "account" or "mini" or "sync-warning" or "today-filter" or "today-details" or "goal-edit-steps" or "wide" or "seed" or "sidebar" or "loading")))
 {
-    Console.Error.WriteLine("Uso: dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|today-details|wide|sidebar|loading]");
+    Console.Error.WriteLine("Uso: dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|today-details|goal-edit-steps|wide|sidebar|loading]");
     Console.Error.WriteLine("     dotnet run --project tools/SlimeGoals.Render -- <XDG_DATA_HOME de desenvolvimento> seed");
     return 1;
 }
@@ -119,6 +119,14 @@ if (which is "all" or "today-filter")
     RenderTodayTags(1100, 720);
     RenderTodayEmpty(360, 900);
     RenderTodayEmpty(1100, 720);
+}
+// A página da meta com descrição e etapas (spec Descricao_e_etapas_v1 §4.8) vem no all e, sozinha, no goal-edit-steps
+if (which is "all" or "goal-edit-steps")
+{
+    RenderGoalEditSteps(320, 1500);
+    RenderGoalEditSteps(360, 1500);
+    RenderGoalEditSteps(412, 1500);
+    RenderGoalEditSteps(1100, 900);
 }
 // Os detalhes da meta (spec Descricao_e_etapas_v1 §4.7) vêm no all e, sozinhos, no today-details
 if (which is "all" or "today-details")
@@ -672,6 +680,42 @@ void RenderTodayTags(int width, int height)
         frame.Save(stream);
 #pragma warning restore CS0618
         Console.WriteLine(Path.Combine(outDir, name));
+    }
+}
+
+// A "Aula de inglês" aberta para editar: descrição, as três etapas, a linha "Nova etapa…" e, na segunda captura, um erro
+// numa etapa (texto apagado) e o contador da descrição (a partir de 1800 caracteres). Nada é salvo.
+void RenderGoalEditSteps(int width, int height)
+{
+    var shell = sample.CreateShell(width < 720);
+    var window = new Window { Width = width, Height = height, Content = new ShellView { DataContext = shell } };
+    window.Show();
+    var goals = shell.Pages.OfType<GoalsPageViewModel>().Single();
+    shell.CurrentPage = goals;
+    Pump();
+    goals.EditCommand.Execute(goals.Goals.Single(g => g.Title.StartsWith("Aula de inglês", StringComparison.Ordinal)));
+    Pump();
+    var editor = goals.Editor!;
+    Capture($"goal-edit-steps-{width}.png");
+    editor.Description = new string('a', 1850);
+    editor.Steps[1].Text = "";
+    editor.SaveCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+    Pump();
+    Capture($"goal-edit-steps-error-{width}.png");
+    goals.Editor = null;
+    window.Close();
+
+    void Capture(string name)
+    {
+        var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Sem quadro para capturar.");
+        var path = Path.Combine(outDir, name);
+        using (var stream = File.Create(path))
+        {
+#pragma warning disable CS0618 // a sobrecarga nova exige opções de codificação que não importam aqui
+            frame.Save(stream);
+#pragma warning restore CS0618
+        }
+        Console.WriteLine(path);
     }
 }
 

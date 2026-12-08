@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -92,6 +93,11 @@ public sealed partial class GoalEditViewModel : ObservableObject
             day.PropertyChanged += (_, _) => RevalidateIfSubmitted();
         }
 
+        Description = existing?.Description;
+        foreach (var step in existing?.Steps ?? [])
+            Steps.Add(NewRow(step.Id, step.Text));
+        RefreshSteps();
+
         PropertyChanged += OnInputChanged;
     }
 
@@ -118,8 +124,97 @@ public sealed partial class GoalEditViewModel : ObservableObject
 
     [ObservableProperty] public partial string Title { get; set; }
 
+    /// <summary>A descrição (opcional); vazia ou em branco limpa a que a meta tinha.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TargetSuffix), nameof(IsDaily), nameof(IsWeekly))]
+    [NotifyPropertyChangedFor(nameof(DescriptionCounter))]
+    public partial string? Description { get; set; }
+
+    /// <summary>"n / 2000" só a partir de 1800 caracteres; conta o que a caixa limita (o texto como digitado).</summary>
+    public string? DescriptionCounter =>
+        Description is { Length: >= DescriptionCounterFrom } text ? $"{text.Length} / {GoalValidator.MaxDescriptionLength}" : null;
+
+    private const int DescriptionCounterFrom = 1800;
+
+    public string? DescriptionError => ErrorFor(nameof(GoalDraft.Description));
+
+    /// <summary>As etapas, na ordem em que aparecem no cartão e nos detalhes.</summary>
+    public ObservableCollection<StepEditItemViewModel> Steps { get; } = [];
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddStepCommand))]
+    public partial string? NewStepText { get; set; }
+
+    [ObservableProperty] public partial string? StepsError { get; set; }
+
+    public bool StepsLimitReached => Steps.Count >= GoalValidator.MaxSteps;
+
+    public string StepsHint =>
+        "Você marca as etapas ao tocar no cartão da meta. As marcas voltam a zero a cada " +
+        (Recurrence == Recurrence.Weekly ? "semana." : "dia.");
+
+    private bool CanAddStep() => !string.IsNullOrWhiteSpace(NewStepText) && !StepsLimitReached;
+
+    [RelayCommand(CanExecute = nameof(CanAddStep))]
+    private void AddStep()
+    {
+        // Id novo a cada etapa: apagar e digitar o mesmo texto não herda as marcas da etapa apagada.
+        Steps.Add(NewRow(Guid.CreateVersion7(), NewStepText!.Trim()));
+        NewStepText = null;
+        RefreshSteps();
+    }
+
+    [RelayCommand]
+    private void MoveStepUp(StepEditItemViewModel item) => MoveStep(item, -1);
+
+    [RelayCommand]
+    private void MoveStepDown(StepEditItemViewModel item) => MoveStep(item, 1);
+
+    [RelayCommand]
+    private void RemoveStep(StepEditItemViewModel item)
+    {
+        if (Steps.Remove(item))
+            RefreshSteps();
+    }
+
+    private void MoveStep(StepEditItemViewModel item, int delta)
+    {
+        var from = Steps.IndexOf(item);
+        var to = from + delta;
+        if (from < 0 || to < 0 || to >= Steps.Count)
+            return;
+        Steps.Move(from, to);
+        RefreshSteps();
+    }
+
+    private StepEditItemViewModel NewRow(Guid id, string text)
+    {
+        var row = new StepEditItemViewModel(id, text);
+        row.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(StepEditItemViewModel.Text))
+                RevalidateIfSubmitted();
+        };
+        return row;
+    }
+
+    /// <summary>Renumera as linhas, refaz as setas e o botão Adicionar; os erros por posição deixam de valer.</summary>
+    private void RefreshSteps()
+    {
+        for (var i = 0; i < Steps.Count; i++)
+        {
+            Steps[i].Number = i + 1;
+            Steps[i].CanMoveUp = i > 0;
+            Steps[i].CanMoveDown = i < Steps.Count - 1;
+        }
+        foreach (var key in _serviceErrors.Keys.Where(k => k.StartsWith(nameof(GoalDraft.Steps), StringComparison.Ordinal)).ToList())
+            _serviceErrors.Remove(key);
+        OnPropertyChanged(nameof(StepsLimitReached));
+        AddStepCommand.NotifyCanExecuteChanged();
+        RevalidateIfSubmitted();
+    }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(TargetSuffix), nameof(IsDaily), nameof(IsWeekly), nameof(StepsHint))]
     public partial Recurrence Recurrence { get; set; }
 
     [ObservableProperty]
@@ -305,7 +400,7 @@ public sealed partial class GoalEditViewModel : ObservableObject
     private static readonly HashSet<string> Inputs =
     [
         nameof(Title), nameof(Recurrence), nameof(Measure), nameof(Unit), nameof(Target), nameof(SelectedIcon),
-        nameof(ActiveFrom), nameof(ActiveUntil), nameof(StartDate), nameof(EndDate),
+        nameof(ActiveFrom), nameof(ActiveUntil), nameof(StartDate), nameof(EndDate), nameof(Description),
     ];
 
     private void OnInputChanged(object? sender, PropertyChangedEventArgs e)
@@ -343,7 +438,10 @@ public sealed partial class GoalEditViewModel : ObservableObject
             EndDate is { } e ? DateOnly.FromDateTime(e) : null,
             Measure,
             Measure == Measure.Quantity ? Unit : null,
-            Tags.SelectedNames);
+            Tags.SelectedNames,
+            // O que se mede é o que o serviço guarda (sem as pontas em branco); em branco limpa a descrição.
+            NormalizedDescription(),
+            Steps.Select(s => new GoalStep(s.Id, s.Text)).ToList());
 
         var errors = GoalValidator.Validate(draft).Select(x => (x.Field, x.Message)).ToList();
         if (ActiveFrom is null || ActiveUntil is null)
@@ -388,6 +486,8 @@ public sealed partial class GoalEditViewModel : ObservableObject
         return errors.Count == 0;
     }
 
+    private string NormalizedDescription() => (Description ?? "").Replace("\r\n", "\n").Replace('\r', '\n').Trim();
+
     private void SetErrors(IEnumerable<(string Field, string Message)> errors)
     {
         _errors.Clear();
@@ -398,8 +498,11 @@ public sealed partial class GoalEditViewModel : ObservableObject
                  {
                      nameof(TitleError), nameof(TargetError), nameof(ReminderError), nameof(ActiveFromError),
                      nameof(ActiveUntilError), nameof(ActiveDaysError), nameof(EndDateError), nameof(IconError),
-                     nameof(UnitError), nameof(MeasureError),
+                     nameof(UnitError), nameof(MeasureError), nameof(DescriptionError),
                  })
             OnPropertyChanged(name);
+        StepsError = ErrorFor(nameof(GoalDraft.Steps));
+        for (var i = 0; i < Steps.Count; i++)
+            Steps[i].Error = ErrorFor($"{nameof(GoalDraft.Steps)}[{i}]");
     }
 }
