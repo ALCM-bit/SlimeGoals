@@ -44,14 +44,14 @@ Os dois *heads* também referenciam o Core direto; as setas foram omitidas para 
 ```
 src/
   SlimeGoals.Core/
-    Domain/                 metas, medidas, períodos, registros, cronômetro e sessão de foco; tags (TagName, TagIds, Tag, GoalTag, DefaultTags, TagVisibility, TagChanges, TagSummary, TagRename)
-    Services/               casos de uso: GoalService, CheckinService, TimerService, FocusService, ReminderService, TagService…
+    Domain/                 metas, medidas, períodos, registros, cronômetro e sessão de foco; tags (TagName, TagIds, Tag, GoalTag, DefaultTags, TagVisibility, TagChanges, TagSummary, TagRename); etapas (GoalStep, StepCheck, StepCheckIds, DerivedIds)
+    Services/               casos de uso: GoalService, CheckinService, TimerService, FocusService, ReminderService, TagService, StepCheckService…
     Validation/             validação do rascunho de meta
     Abstractions/           portas: repositórios (inclusive ITagRepository), notificações, agendador, relógio, cofre…
     Sync/                   motor de sincronização, merge, agendamento e as portas dele
     Diagnostics/            texto de rastreio sem dado pessoal
   SlimeGoals.Infrastructure/
-    Data/                   conexão, migrações SQL (010_tags.sql) e repositórios (TagRepository, com TagRows)
+    Data/                   conexão, migrações SQL (010_tags.sql, 012_steps.sql) e repositórios (TagRepository, com TagRows; StepCheckRepository, com StepCheckRows e StepsJson)
   SlimeGoals.Platform.Linux/
     Notifications/  Scheduling/  Autostart/  Power/  SingleInstance/  Secrets/
   SlimeGoals.Sync/
@@ -64,6 +64,8 @@ src/
     Views/  ViewModels/  Styles/ (tokens do tema)  Assets/  Converters/
                             tags: TagPickerViewModel e TagChipViewModel (quadro da meta), TagsSettingsViewModel/TagRowViewModel e
                             TagsSettingsView (Configurações › Tags), TodayTagFilterViewModel (filtro do Hoje), TagChip e TagStripScroll
+                            detalhes e etapas: GoalDetailsViewModel/GoalDetailsView (sobre a tela inteira, no ShellView), GoalStepItemViewModel,
+                            StepEditItemViewModel (quadro de etapas da página da meta), TodayCardTap e TodayPageScope
     Account/                a seção de conta: ViewModel, textos e endereço do servidor
     Goals/                  formatação de metas, relatórios e lembretes
     Hosting/                ciclo de vida, navegação, lembretes e janelinha do cronômetro

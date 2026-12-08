@@ -177,3 +177,31 @@ Logo depois de "Título", nesta ordem (modelo "Cadastro: descrição e etapas"):
   - migração 012 sobre um banco com fila e registros;
   - ViewModels: os detalhes (abrir, marcar, falha ao gravar, "todas feitas" e o destaque, meta que muda ou some) e o quadro de etapas da página da meta (adicionar, subir, descer, remover, limite de 20).
 - **Documentos:** atualizar `specs/Sincronizacao_v1.md` §3 e §4 com a marca e o formato 5, e `docs/arquitetura.md` se surgirem arquivos novos.
+
+## 6. Verificação
+
+### Feito automaticamente (08/12/2026)
+
+- **Build e testes:** `dotnet format whitespace SlimeGoals.slnx` sem mudanças; `dotnet build SlimeGoals.slnx -c Release` sem avisos nem erros; `dotnet test --solution SlimeGoals.slnx`: 2739 testes, 0 falhas, 0 ignorados (com o Docker ligado para os testes do servidor).
+- **Android:** `dotnet build SlimeGoals.Android.slnx` (comando de `docs/android.md`) sem avisos nem erros. Só compilado: o APK não foi instalado nem empacotado.
+- **Telas:** `tools/SlimeGoals.Render` (`all`) a 320, 360, 412 e 1100 px:
+  - `today-details-<w>`, `today-details-done-<w>` e `today-details-card-<w>`: os detalhes abertos (uma etapa marcada, todas marcadas) e o cartão com o indicador de etapas;
+  - `goal-edit-steps-<w>` e `goal-edit-steps-error-<w>`: o quadro de descrição e etapas na página da meta, sem e com erro;
+  - `today-<w>`: o Hoje sem outras mudanças.
+- **Partida do desktop em pasta temporária** (`XDG_DATA_HOME` e `XDG_CONFIG_HOME` em `/tmp`, banco populado com a amostra): o app abriu e ficou de pé por 25 s, sem nada na saída de erro. O banco ficou na versão 12 (`PRAGMA user_version`), com as colunas `description` e `steps` em `goals` e a tabela `step_checks` (`goal_id`, `step_id`, `period_start`, `checked`, `updated_at`).
+- **Documentos:** `specs/Sincronizacao_v1.md` §3 (linhas da meta e de `step_checks`) e a frase dos formatos (grava o 5, lê de 1 a 5); `docs/arquitetura.md` com os arquivos novos.
+
+### Falta conferir à mão (pendente)
+
+Desktop, com `XDG_DATA_HOME=/tmp/slimegoals-dev/data XDG_CONFIG_HOME=/tmp/slimegoals-dev/config dotnet run --project src/SlimeGoals.Desktop`:
+
+- [ ] Abrir os detalhes pelo título e pelo espaço vazio do cartão.
+- [ ] Os botões do cartão (iniciar, mais, concluir) não abrem os detalhes.
+- [ ] Esc fecha os detalhes, de qualquer ponto da tela.
+- [ ] "Editar meta" abre a página da meta e, ao sair, volta para o Hoje.
+
+Emulador (`adb -s emulator-5554`, sempre com o alvo):
+
+- [ ] A folha abre pelo cartão; o "voltar" do Android a fecha.
+- [ ] Uma meta com 20 etapas rola dentro da folha.
+- [ ] Marcar uma etapa no emulador e ver a marca chegar ao desktop pela sincronização.
