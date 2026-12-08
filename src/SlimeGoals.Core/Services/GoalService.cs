@@ -146,7 +146,7 @@ public sealed class GoalService(IGoalRepository goals, ICheckinRepository checki
         Target = draft.Measure == Measure.Completion ? 1 : draft.Target,
         Unit = draft.Measure == Measure.Quantity ? draft.Unit?.Trim() : null,
         Description = draft.Description?.Replace("\r\n", "\n").Replace('\r', '\n').Trim(),
-        Steps = draft.Steps?.Select(s => s with { Text = s.Text.Trim() }).ToList(),
+        Steps = draft.Steps?.Select(s => s with { Text = s.Text.Replace("\r\n", " ").Replace('\r', ' ').Replace('\n', ' ').Trim() }).ToList(),
     };
 
     /// <summary>

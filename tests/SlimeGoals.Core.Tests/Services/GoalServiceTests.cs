@@ -185,4 +185,15 @@ public class GoalServiceMeasureNormalizationTests
 
         updated.Steps.Should().Equal(second, new GoalStep(first.Id, "A2"));
     }
+
+    [Fact]
+    public async Task Step_text_is_kept_on_one_line()
+    {
+        var created = await Service.CreateAsync(GoalValidatorTests.Valid() with
+        {
+            Steps = [new GoalStep(Guid.NewGuid(), "A\r\nB\nC\rD")],
+        });
+
+        created.Steps.Single().Text.Should().Be("A B C D");
+    }
 }
