@@ -1,6 +1,6 @@
 # Carrossel de notificações (v1)
 
-> Desenho curto, ainda não aprovado pelo autor. Escolhas do autor em 08/12/2026: um item por meta ("A, um por meta") e o carrossel com setas ("A 1, carrossel com setas"). O que não veio do autor está marcado como *Decisão minha*.
+> Desenho curto, aprovado pelo autor em 08/12/2026 ("Pode seguir"). Escolhas do autor: um item por meta ("A, um por meta") e o carrossel com setas ("A 1, carrossel com setas"). O que não veio do autor está marcado como *Decisão minha*.
 
 ## 1. Para que serve
 
@@ -88,4 +88,4 @@ Hoje o cartão "Próxima notificação" mostra um lembrete só, o mais próximo 
   - pausa sem setas.
 - Render: o cartão com várias metas a 320, 360, 412 e 1100, na primeira posição e numa do meio.
 - Versão: funcionalidade nova, 0.X.0. Pode entrar junto com a 0.19.0 de descrição e etapas, num PR de versão próprio.
-- Ordem: o PR #137 (descrição e etapas) também mexe em `TodayView.axaml` e `TodayPageViewModel.cs`. Esta mudança começa da `main`, sem PR empilhado, e acerta os conflitos depois do merge do #137.
+- Ordem: começa da `main` com o PR #137 (descrição e etapas) já mesclado; os detalhes da meta ficam na `ShellView` e não interferem no cartão.
