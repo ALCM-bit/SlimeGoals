@@ -271,6 +271,13 @@
     <Setter Property="Background" Value="{DynamicResource Selected}" />
     <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
+  <!-- Desligado: sem a caixa cinza do Fluent (que parecia a escolhida), só o contorno apagado -->
+  <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.ghost:disabled">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
   <Style Selector="Button.back">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource Muted}" />

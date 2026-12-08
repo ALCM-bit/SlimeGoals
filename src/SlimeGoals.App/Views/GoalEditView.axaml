@@ -63,7 +63,7 @@
 
           <StackPanel Classes="field">
             <TextBlock Classes="field-label" Text="Descrição (opcional)" />
-            <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="160"
+            <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="144"
                      MaxLength="{x:Static validation:GoalValidator.MaxDescriptionLength}"
                      PlaceholderText="O que é bom lembrar antes de começar" AutomationProperties.Name="Descrição" />
             <TextBlock Classes="field-hint" Text="{Binding DescriptionCounter}" HorizontalAlignment="Right"
@@ -112,7 +112,7 @@
             </ItemsControl>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
               <TextBox Text="{Binding NewStepText}" MaxLength="{x:Static validation:GoalValidator.MaxStepLength}"
-                       PlaceholderText="Nova etapa…" MinHeight="48" VerticalContentAlignment="Center"
+                       PlaceholderText="Nova etapa…" MinHeight="48" IsEnabled="{Binding !StepsLimitReached}" VerticalContentAlignment="Center"
                        AutomationProperties.Name="Nova etapa">
                 <TextBox.KeyBindings>
                   <KeyBinding Gesture="Enter" Command="{Binding AddStepCommand}" />
@@ -120,6 +120,7 @@
               </TextBox>
               <Button Grid.Column="1" Classes="ghost" Content="Adicionar" Height="48" Command="{Binding AddStepCommand}" />
             </Grid>
+            <TextBlock Classes="field-hint" Text="{Binding StepsLimitMessage}" IsVisible="{Binding StepsLimitReached}" />
             <TextBlock Classes="field-error" Text="{Binding StepsError}"
                        IsVisible="{Binding StepsError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
             <TextBlock Classes="field-hint" Text="{Binding StepsHint}" TextWrapping="Wrap" />

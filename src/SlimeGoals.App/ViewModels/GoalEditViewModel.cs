@@ -148,6 +148,9 @@ public sealed partial class GoalEditViewModel : ObservableObject
 
     public bool StepsLimitReached => Steps.Count >= GoalValidator.MaxSteps;
 
+    /// <summary>Aparece com o campo e o botão desligados quando a meta chega ao limite de etapas.</summary>
+    public string StepsLimitMessage => $"Até {GoalValidator.MaxSteps} etapas por meta.";
+
     public string StepsHint =>
         "Você marca as etapas ao tocar no cartão da meta. As marcas voltam a zero a cada " +
         (Recurrence == Recurrence.Weekly ? "semana." : "dia.");

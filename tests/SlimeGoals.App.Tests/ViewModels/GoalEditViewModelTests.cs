@@ -778,4 +778,19 @@ public class GoalEditViewModelTests
 
         vm.StepsHint.Should().Be("Você marca as etapas ao tocar no cartão da meta. As marcas voltam a zero a cada semana.");
     }
+
+    [Fact]
+    public void Limit_message_and_flag_appear_at_20_steps()
+    {
+        var vm = New();
+        vm.StepsLimitReached.Should().BeFalse();
+        vm.StepsLimitMessage.Should().Be("Até 20 etapas por meta.");
+        for (var i = 0; i < 20; i++)
+        {
+            vm.NewStepText = $"Etapa {i}";
+            vm.AddStepCommand.Execute(null);
+        }
+
+        vm.StepsLimitReached.Should().BeTrue();
+    }
 }
