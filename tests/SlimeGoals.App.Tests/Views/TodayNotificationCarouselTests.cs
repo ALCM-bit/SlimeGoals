@@ -1,8 +1,10 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SlimeGoals.App.Tests.Support;
@@ -184,6 +186,91 @@ public sealed class TodayNotificationCarouselTests
         return true;
     }, TestContext.Current.CancellationToken);
 
+    // A janela padrão do desktop (1100 px com a barra lateral aberta: o Hoje na forma do topo) mostra a meta longa com o
+    // limite de hoje (200 px), sem a pílula nem o cabeçalho passarem por cima de nada.
+    [Fact]
+    public Task Default_desktop_window_keeps_the_title_at_todays_limit() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, _, page) = await TodayViewHarness.Show(1100, WithThreeReminders, inShell: true);
+        var view = window.GetVisualDescendants().OfType<TodayView>().Single();
+        view.FindControl<DockPanel>("PageRoot")!.Classes.Should().Contain("top");
+        page.ShowNextNotificationCommand.Execute(null);
+        page.ShowNextNotificationCommand.Execute(null);
+        Settle(window);
+        page.NextNotificationTitle.Should().StartWith("Aula de inglês");
+
+        var card = Card(view);
+        var title = card.GetVisualDescendants().OfType<TextBlock>()
+            .Single(t => t.Classes.Contains("next-notification-title") && t.IsEffectivelyVisible && Shown(t, card));
+        // O título como seria hoje: só o MaxWidth de 200 do desktop o corta (com as reticências, um pouco antes).
+        var alone = new TextBlock
+        {
+            Text = title.Text, FontSize = title.FontSize, FontWeight = title.FontWeight, FontFamily = title.FontFamily,
+            TextTrimming = title.TextTrimming, MaxWidth = 200,
+        };
+        alone.Measure(Size.Infinity);
+        alone.DesiredSize.Width.Should().BeGreaterThan(190);
+        title.Bounds.Width.Should().BeApproximately(alone.DesiredSize.Width, 0.5, "a meta com o limite de hoje");
+        var pill = card.GetVisualDescendants().OfType<Border>()
+            .Single(b => b.Classes.Contains("next-notification-pill") && b.IsEffectivelyVisible && Shown(b, card));
+        RectIn(title, view).Right.Should().BeLessThanOrEqualTo(RectIn(pill, view).Left, "a pílula não cobre a meta");
+        var header = view.GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("today-header"));
+        RectIn(card, view).Right.Should().BeLessThanOrEqualTo(RectIn(header, view).Right + 0.5);
+        var date = view.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Classes.Contains("today-date"));
+        RectIn(date, view).Right.Should().BeLessThanOrEqualTo(RectIn(Bell(view), view).Left, "a data não passa sob o sino");
+        NothingIsCut(card);
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    // Desligada, a seta guarda a caixa da outra, só mais apagada: as duas pontas do cartão ficam iguais.
+    [Theory]
+    [InlineData(360)]
+    [InlineData(1100)]
+    public Task Disabled_arrow_keeps_the_box_of_the_other(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (_, view, _) = await TodayViewHarness.Show(width, WithThreeReminders);
+        var card = Card(view);
+        var previous = Arrow(card, Previous);
+        var next = Arrow(card, Next);
+        previous.IsEffectivelyEnabled.Should().BeFalse();
+        var box = Presenter(previous).Background.Should().BeAssignableTo<ISolidColorBrush>().Subject;
+        var other = Presenter(next).Background.Should().BeAssignableTo<ISolidColorBrush>().Subject;
+        box.Color.Should().Be(other.Color, "a mesma caixa nas duas setas");
+        box.Color.A.Should().BeGreaterThan(0);
+        previous.Opacity.Should().BeInRange(0.1, 0.9, "desligada, mais apagada");
+        next.Opacity.Should().Be(1);
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    // Enter na › com o foco nela: na última posição a seta desliga, e o foco fica no cartão, à vista.
+    [Theory]
+    [InlineData(360)]
+    [InlineData(1100)]
+    public Task Focus_stays_on_the_card_when_the_focused_arrow_disables(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, view, page) = await TodayViewHarness.Show(width, WithThreeReminders);
+        var card = Card(view);
+        var next = Arrow(card, Next);
+        next.Focus(NavigationMethod.Tab).Should().BeTrue();
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        Settle(window);
+        page.NotificationPositionText.Should().Be("2 de 3");
+        window.FocusManager!.GetFocusedElement().Should().BeSameAs(next, "a seta ainda ligada fica com o foco");
+
+        window.KeyPress(Key.Enter, RawInputModifiers.None, PhysicalKey.Enter, null);
+        Settle(window);
+        page.NotificationPositionText.Should().Be("3 de 3");
+        next.IsEffectivelyEnabled.Should().BeFalse();
+        window.FocusManager.GetFocusedElement().Should().BeSameAs(card, "o foco não sai do cartão");
+        card.Classes.Should().Contain(":focus-visible");
+
+        // E ← continua a voltar, com o foco no cartão.
+        window.KeyPress(Key.Left, RawInputModifiers.None, PhysicalKey.ArrowLeft, null);
+        Settle(window);
+        page.NotificationPositionText.Should().Be("2 de 3");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
     [Theory]
     [InlineData(360)]
     [InlineData(1100)]
@@ -218,6 +305,12 @@ public sealed class TodayNotificationCarouselTests
 
     private static Border Card(TodayView view) =>
         view.GetVisualDescendants().OfType<Border>().Single(b => b.Classes.Contains("next-notification"));
+
+    private static ContentPresenter Presenter(Button button) =>
+        button.GetVisualDescendants().OfType<ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
+
+    private static Button Bell(TodayView view) =>
+        view.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("today-bell"));
 
     private static Button Arrow(Border card, string name) =>
         card.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == name);

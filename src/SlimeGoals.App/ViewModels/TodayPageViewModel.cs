@@ -158,6 +158,12 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// <summary>Uma posição por meta, em ordem de horário; a View usa para medir a largura do cartão.</summary>
     [ObservableProperty] public partial IReadOnlyList<NotificationItem> Notifications { get; set; } = [];
 
+    /// <summary>
+    /// O "em X" de cada posição de hoje, sem repetir, na ordem do carrossel: a View reserva a largura da pílula pela
+    /// mais larga delas. Trocada só quando algum texto muda.
+    /// </summary>
+    [ObservableProperty] public partial IReadOnlyList<string> NotificationInTexts { get; set; } = [];
+
     public bool HasNextNotification => NextNotificationTitle is not null;
 
     public bool HasNextNotificationIn => NextNotificationIn is not null;
@@ -1261,6 +1267,9 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         var items = list.Select(u => new NotificationItem(u.Goal.Title, WhenText(Local(u.At), today))).ToList();
         if (!Notifications.SequenceEqual(items))
             Notifications = items;
+        var ins = list.Where(u => DateOnly.FromDateTime(Local(u.At)) == today).Select(u => RelativeIn(u.At - now)).Distinct().ToList();
+        if (!NotificationInTexts.SequenceEqual(ins))
+            NotificationInTexts = ins;
         var many = list.Count > 1 && !IsPaused;
         HasManyNotifications = many;
         NotificationPositionText = many ? $"{index + 1} de {list.Count}" : null;

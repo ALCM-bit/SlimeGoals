@@ -1246,6 +1246,23 @@ public class TodayPageViewModelTests
         page.Notifications.Select(n => n.Title).Should().Equal("Água", "Leitura", "Corrida");
     }
 
+    // A View reserva a largura da pílula "em X" pela mais larga das posições de verdade, e não por um "em 23 h 59 min".
+    [Fact]
+    public async Task Notification_in_texts_list_the_today_positions_only()
+    {
+        // Das 05:00 às 06:00: às 07:00 o próximo disparo já é amanhã, sem "em X".
+        await GoalService.CreateAsync(new GoalDraft("Cedo", Recurrence.Daily, 1, "book", GoalColor.Purple, 60,
+            new TimeOnly(5, 0), new TimeOnly(6, 0), WeekDays.All, null, null, Measure.Completion, null));
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        page.Notifications.Should().HaveCount(4);
+
+        page.NotificationInTexts.Should().Equal("em 1 h", "em 2 h", "em 3 h");
+        var before = page.NotificationInTexts;
+        page.ShowNextNotificationCommand.Execute(null);
+        page.NotificationInTexts.Should().BeSameAs(before, "a lista só é trocada quando o texto muda");
+    }
+
     [Fact]
     public async Task Show_next_and_previous_move_one_position_without_wrapping()
     {

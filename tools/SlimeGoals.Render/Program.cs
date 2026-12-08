@@ -774,8 +774,9 @@ void RenderTodayDetails(int width, int height)
     }
 }
 
-// O Hoje com o carrossel da próxima notificação: a primeira posição (today-notifications) e a segunda
-// (today-notifications-middle), que no desktop tem de ter a mesma largura do cartão. Volta à primeira no fim.
+// O Hoje com o carrossel da próxima notificação: a primeira posição (today-notifications), a segunda
+// (today-notifications-middle), que no desktop tem de ter a mesma largura do cartão, e a da meta de título longo
+// (today-notifications-long). Volta à primeira no fim.
 void RenderTodayNotifications(int width, int height)
 {
     var shell = sample.CreateShell(width < 720);
@@ -791,7 +792,16 @@ void RenderTodayNotifications(int width, int height)
     today.ShowNextNotificationCommand.Execute(null);
     Pump();
     Capture($"today-notifications-middle-{width}.png");
-    today.ShowPreviousNotificationCommand.Execute(null);
+    // A posição da meta de título longo ("Aula de inglês com a professora…"), se ela tiver lembrete pela frente
+    while (today.NextNotificationTitle?.StartsWith("Aula de inglês", StringComparison.Ordinal) != true && today.CanShowNextNotification)
+        today.ShowNextNotificationCommand.Execute(null);
+    if (today.NextNotificationTitle?.StartsWith("Aula de inglês", StringComparison.Ordinal) == true)
+    {
+        Pump();
+        Capture($"today-notifications-long-{width}.png");
+    }
+    while (today.CanShowPreviousNotification)
+        today.ShowPreviousNotificationCommand.Execute(null);
     Pump();
     window.Close();
 
