@@ -14,6 +14,9 @@ public static class GoalValidator
     public const int MaxWeeklySeconds = 7 * 24 * 3600;
     public const int MinDurationSeconds = 60;
     public const int MaxUnitLength = 20;
+    public const int MaxDescriptionLength = 2000;
+    public const int MaxSteps = 20;
+    public const int MaxStepLength = 120;
     public const int MinReminderMinutes = 5;
     public const int MaxReminderMinutes = 24 * 60;
 
@@ -48,6 +51,23 @@ public static class GoalValidator
         foreach (var tag in draft.Tags ?? [])
             if (TagName.Validate(TagName.Normalize(tag)) is { } tagError)
                 Add(nameof(GoalDraft.Tags), tagError);
+
+        if (draft.Description is { } description && description.Length > MaxDescriptionLength)
+            Add(nameof(GoalDraft.Description), $"A descrição deve ter até {MaxDescriptionLength} caracteres.");
+
+        if (draft.Steps is { } steps)
+        {
+            if (steps.Count > MaxSteps)
+                Add(nameof(GoalDraft.Steps), $"Até {MaxSteps} etapas por meta.");
+            for (var i = 0; i < steps.Count; i++)
+            {
+                var text = steps[i].Text.Trim();
+                if (text.Length == 0)
+                    Add($"Steps[{i}]", "A etapa não pode ficar vazia.");
+                else if (text.Length > MaxStepLength)
+                    Add($"Steps[{i}]", $"A etapa deve ter até {MaxStepLength} caracteres.");
+            }
+        }
 
         return errors;
     }

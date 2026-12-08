@@ -577,4 +577,220 @@ public class GoalEditViewModelTests
 
         requests.Should().Equal((SettingsSection.Tags, typeof(GoalsPageViewModel)));
     }
+
+    private static GoalStep Step(string text) => new(Guid.CreateVersion7(), text);
+
+    [Fact]
+    public async Task Existing_goal_loads_description_and_steps()
+    {
+        var steps = new[] { Step("Primeira"), Step("Segunda") };
+        var goal = await Existing(d => d with { Description = "Lembrar de levar o caderno", Steps = steps });
+
+        var vm = Edit(goal);
+
+        vm.Description.Should().Be("Lembrar de levar o caderno");
+        vm.Steps.Select(s => (s.Id, s.Text)).Should().Equal(steps.Select(s => (s.Id, s.Text)));
+        vm.Steps.Select(s => s.Number).Should().Equal(1, 2);
+    }
+
+    [Fact]
+    public void Add_step_appends_trims_and_clears_field()
+    {
+        var vm = New();
+        vm.NewStepText = "  Ler o capítulo  ";
+
+        vm.AddStepCommand.Execute(null);
+
+        vm.Steps.Should().ContainSingle().Which.Text.Should().Be("Ler o capítulo");
+        vm.Steps[0].Id.Should().NotBe(Guid.Empty);
+        vm.NewStepText.Should().BeNullOrEmpty();
+    }
+
+    [Fact]
+    public void Add_disabled_when_empty_or_at_20()
+    {
+        var vm = New();
+        vm.AddStepCommand.CanExecute(null).Should().BeFalse();
+        vm.NewStepText = "   ";
+        vm.AddStepCommand.CanExecute(null).Should().BeFalse();
+
+        for (var i = 0; i < 20; i++)
+        {
+            vm.NewStepText = $"Etapa {i}";
+            vm.AddStepCommand.CanExecute(null).Should().BeTrue();
+            vm.AddStepCommand.Execute(null);
+        }
+        vm.NewStepText = "Mais uma";
+
+        vm.StepsLimitReached.Should().BeTrue();
+        vm.AddStepCommand.CanExecute(null).Should().BeFalse();
+        vm.RemoveStepCommand.Execute(vm.Steps[0]);
+        vm.StepsLimitReached.Should().BeFalse();
+        vm.AddStepCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Move_up_and_down_reorder_and_update_flags()
+    {
+        var vm = New();
+        foreach (var text in new[] { "A", "B", "C" })
+        {
+            vm.NewStepText = text;
+            vm.AddStepCommand.Execute(null);
+        }
+        vm.Steps.Select(s => (s.CanMoveUp, s.CanMoveDown)).Should().Equal((false, true), (true, true), (true, false));
+
+        vm.MoveStepDownCommand.Execute(vm.Steps[0]);
+        vm.Steps.Select(s => s.Text).Should().Equal("B", "A", "C");
+        vm.Steps.Select(s => s.Number).Should().Equal(1, 2, 3);
+        vm.Steps.Select(s => (s.CanMoveUp, s.CanMoveDown)).Should().Equal((false, true), (true, true), (true, false));
+
+        vm.MoveStepUpCommand.Execute(vm.Steps[2]);
+        vm.Steps.Select(s => s.Text).Should().Equal("B", "C", "A");
+
+        // Nas pontas, mover não faz nada.
+        vm.MoveStepUpCommand.Execute(vm.Steps[0]);
+        vm.MoveStepDownCommand.Execute(vm.Steps[2]);
+        vm.Steps.Select(s => s.Text).Should().Equal("B", "C", "A");
+    }
+
+    [Fact]
+    public void Remove_then_add_same_text_gets_new_id()
+    {
+        var vm = New();
+        vm.NewStepText = "Ler";
+        vm.AddStepCommand.Execute(null);
+        var oldId = vm.Steps[0].Id;
+
+        vm.RemoveStepCommand.Execute(vm.Steps[0]);
+        vm.NewStepText = "Ler";
+        vm.AddStepCommand.Execute(null);
+
+        vm.Steps.Should().ContainSingle().Which.Id.Should().NotBe(oldId);
+    }
+
+    [Fact]
+    public async Task Save_sends_description_and_steps_in_order()
+    {
+        var vm = New();
+        vm.Title = "Meta";
+        vm.Description = "  Antes de começar  ";
+        foreach (var text in new[] { "A", "B", "C" })
+        {
+            vm.NewStepText = text;
+            vm.AddStepCommand.Execute(null);
+        }
+        vm.MoveStepUpCommand.Execute(vm.Steps[2]);
+        var ids = vm.Steps.Select(s => s.Id).ToList();
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        _closed.Should().Equal(true);
+        var saved = (await _repo.ListAsync(includeArchived: false)).Single();
+        saved.Description.Should().Be("Antes de começar");
+        saved.Steps.Select(s => (s.Id, s.Text)).Should().Equal(ids.Zip(new[] { "A", "C", "B" }));
+    }
+
+    [Fact]
+    public async Task Empty_description_clears_on_save()
+    {
+        var goal = await Existing(d => d with { Description = "Algo", Steps = [Step("A")] });
+        var vm = Edit(goal);
+        vm.Description = "   ";
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        _closed.Should().Equal(true);
+        var saved = await Service.GetAsync(goal.Id);
+        saved!.Description.Should().BeNullOrEmpty();
+        saved.Steps.Should().ContainSingle();
+    }
+
+    [Fact]
+    public async Task Description_of_2000_chars_with_surrounding_whitespace_is_accepted()
+    {
+        var vm = New();
+        vm.Title = "Meta";
+        vm.Description = "\n  " + new string('a', 2000) + "  \n";
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        vm.DescriptionError.Should().BeNull();
+        _closed.Should().Equal(true);
+    }
+
+    [Fact]
+    public async Task Description_over_2000_chars_is_refused()
+    {
+        var vm = New();
+        vm.Title = "Meta";
+        vm.Description = new string('a', 2001);
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        _closed.Should().BeEmpty();
+        vm.DescriptionError.Should().Be("A descrição deve ter até 2000 caracteres.");
+    }
+
+    [Fact]
+    public async Task Step_error_goes_to_its_row()
+    {
+        var vm = New();
+        vm.Title = "Meta";
+        foreach (var text in new[] { "A", "B" })
+        {
+            vm.NewStepText = text;
+            vm.AddStepCommand.Execute(null);
+        }
+        vm.Steps[1].Text = "   ";
+
+        await vm.SaveCommand.ExecuteAsync(null);
+
+        _closed.Should().BeEmpty();
+        vm.Steps[0].Error.Should().BeNull();
+        vm.Steps[1].Error.Should().Be("A etapa não pode ficar vazia.");
+
+        vm.Steps[1].Text = "B";
+        vm.Steps[1].Error.Should().BeNull();
+    }
+
+    [Fact]
+    public void Counter_shows_only_from_1800()
+    {
+        var vm = New();
+        vm.Description = new string('a', 1799);
+        vm.DescriptionCounter.Should().BeNull();
+
+        vm.Description = new string('a', 1800);
+        vm.DescriptionCounter.Should().Be("1800 / 2000");
+
+        vm.Description = null;
+        vm.DescriptionCounter.Should().BeNull();
+    }
+
+    [Fact]
+    public void Hint_follows_recurrence()
+    {
+        var vm = New();
+        vm.StepsHint.Should().Be("Você marca as etapas ao tocar no cartão da meta. As marcas voltam a zero a cada dia.");
+
+        vm.Recurrence = Recurrence.Weekly;
+
+        vm.StepsHint.Should().Be("Você marca as etapas ao tocar no cartão da meta. As marcas voltam a zero a cada semana.");
+    }
+
+    [Fact]
+    public void Limit_message_and_flag_appear_at_20_steps()
+    {
+        var vm = New();
+        vm.StepsLimitReached.Should().BeFalse();
+        vm.StepsLimitMessage.Should().Be("Até 20 etapas por meta.");
+        for (var i = 0; i < 20; i++)
+        {
+            vm.NewStepText = $"Etapa {i}";
+            vm.AddStepCommand.Execute(null);
+        }
+
+        vm.StepsLimitReached.Should().BeTrue();
+    }
 }

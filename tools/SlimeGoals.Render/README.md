@@ -5,7 +5,7 @@ Ferramenta de desenvolvimento que renderiza as telas do app sem janela (Avalonia
 ## Uso
 
 ```
-dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|wide|sidebar|loading]
+dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|today-details|wide|sidebar|loading]
 ```
 
 ```
@@ -22,6 +22,8 @@ Sem o segundo argumento, vale `all`. Grava um PNG por tela e tamanho, sempre o `
 - `<tamanho>` é `phone` (412×915) ou `desktop` (1100×720).
 
 O modo `today-filter` (também incluído no `all`) grava o Hoje com o filtro de tags a 320, 360, 412 e 1100 px, como `<cena>-<largura>.png`: `today-filter-idle` (a linha de chips sem seleção), `today-filter` (duas tags marcadas: "✕ Limpar" fixo e "x de y metas"), `today-filter-single` (uma tag que esconde cartões) e `today-filter-empty` (nenhuma meta de hoje com tag: a linha de filtros some). Só a 1100 px, os balões do desktop (decisão 19), capturados sozinhos porque o balão é outro TopLevel: `today-all-tags` ("Todas as tags" com a busca "s" e "saúde" marcada) `today-more-tags` (o "+N" da primeira meta); e, na janela, `today-bell-paused` (os lembretes pausados pelo sino: o sino cortado). A mensagem "Nenhuma meta de hoje com essas tags." não tem captura: é uma defesa que hoje não se alcança, porque uma tag marcada sempre tem meta na lista (ao sair a última, ela deixa a seleção). O `all` grava só 412 e 1100 px nas demais telas; `narrow` acrescenta 320 e 360. Grava também o Hoje sem metas, numa amostra vazia, a 360 e 1100 px (`today-empty-<largura>.png`): o aviso fica logo abaixo do cabeçalho.
+
+O modo `today-details` (também incluído no `all`) grava os detalhes da "Aula de inglês" (spec Descricao_e_etapas_v1 §4.7) a 320, 360, 412 e 1100 px: `today-details-card` (o cartão, ou a linha, rolado até a vista, com o indicador "1 de 3 etapas"), `today-details` (a folha no celular e a janela no desktop, com a primeira etapa marcada) e `today-details-done` (as três marcadas: "Todas as etapas feitas" e o botão principal em destaque). Depois desmarca as que marcou, e a amostra segue igual.
 
 O modo `wide` grava o Hoje numa janela larga, a 1440×900, 1920×1080 e 2544×1358 (`today-wide-<largura>.png`), na `MainWindow` de verdade, com o zoom das janelas grandes (`UiScale`: 1,125×, 1,35× e 1,7×): as metas em linhas e o resumo, com "Esta semana", na coluna da direita (decisão 16). O `desktop` (1100×720) mostra a outra forma do desktop, com o destaque e os blocos numa faixa acima das linhas.
 
@@ -63,7 +65,7 @@ O app só tem o tema escuro (`RequestedThemeVariant="Dark"` em `App.axaml`, sem 
 ## Dados
 
 Um banco SQLite temporário (`slimegoals-render-<guid>.db` em `Path.GetTempPath()`), apagado ao final; nunca toca o banco do app.
-Quatro metas de exemplo (Beber água, Leitura, Treino, Aula de inglês), com tags (as três padrão e mais algumas, uma delas, "trabalho", sem meta) e registros dos últimos 10 dias. O relógio é o do sistema, menos no Pomodoro (`FocusService` e a aba Tempo), que usa um relógio de cena parado (`SceneClock`) que só anda quando a cena manda.
+Quatro metas de exemplo (Beber água, Leitura, Treino, Aula de inglês, esta com descrição e três etapas, a primeira marcada), com tags (as três padrão e mais algumas, uma delas, "trabalho", sem meta) e registros dos últimos 10 dias. O relógio é o do sistema, menos no Pomodoro (`FocusService` e a aba Tempo), que usa um relógio de cena parado (`SceneClock`) que só anda quando a cena manda.
 
 ## Observações
 

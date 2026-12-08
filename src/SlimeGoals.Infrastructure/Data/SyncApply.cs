@@ -10,9 +10,10 @@ using SlimeGoals.Core.Sync;
 namespace SlimeGoals.Infrastructure.Data;
 
 /// <summary>
-/// Aplica o que chega do servidor dentro da transação de quem chama (spec de sincronização §4; tags em Tags_v1 §4.4).
-/// Dado aplicado não volta para a fila; a única exceção é o <c>delete</c> de um upsert que chegou para uma meta com marca
-/// de exclusão.
+/// Aplica o que chega do servidor dentro da transação de quem chama (spec de sincronização §4; tags em Tags_v1 §4.4; etapas
+/// em Descricao_e_etapas_v1 §4.3). Dado aplicado não volta para a fila, com duas exceções: o <c>delete</c> de um upsert
+/// que chegou para uma meta com marca de exclusão, e a meta de formato 1 a 4 que vence e fica com a descrição e as etapas
+/// daqui (§4.3.6).
 /// </summary>
 internal sealed class SyncApply
 {
@@ -37,6 +38,8 @@ internal sealed class SyncApply
 
     private sealed record PendingRow(string RecordId, string Payload, long FormatVersion);
 
+    private sealed record DetailsRow(string? Description, string Steps);
+
     private sealed class CompensationRow
     {
         public required string Id { get; init; }
@@ -60,6 +63,8 @@ internal sealed class SyncApply
         await apply.ApplyRecordsAsync(records, SyncOutbox.Tag, apply.KeepLocalCopyAsync, (r, e) => apply.ApplyTagAsync(r, e, deviceId));
         await apply.ApplyRecordsAsync(records, SyncOutbox.GoalTag, (_, known) => apply.RemoveLinkAsync(known.RecordId),
             (r, e) => apply.ApplyLinkAsync(r, e, deviceId));
+        await apply.ApplyRecordsAsync(records, SyncOutbox.StepCheck, (_, known) => apply.RemoveStepCheckAsync(known.RecordId),
+            (r, e) => apply.ApplyStepCheckAsync(r, e, deviceId));
         await apply.RecalculateCompensationsAsync();
         await apply.RunAsync("UPDATE sync_state SET last_seq = @LastSeq", new { LastSeq = lastSeq });
         return deleted;
@@ -96,6 +101,8 @@ internal sealed class SyncApply
             await apply.RemoveTagAsync(id);
         foreach (var id in await apply.UnconfirmedAsync(SyncOutbox.GoalTag))
             await apply.RemoveLinkAsync(id);
+        foreach (var id in await apply.UnconfirmedAsync(SyncOutbox.StepCheck))
+            await apply.RemoveStepCheckAsync(id);
 
         await apply.RecalculateCompensationsAsync();
         await apply.RunAsync("""
@@ -135,7 +142,7 @@ internal sealed class SyncApply
 
     /// <summary>
     /// Os registros de um tipo que não é meta. Roda depois das metas: a exclusão de uma meta já tirou do mapa as chaves
-    /// dos registros e das ligações dela.
+    /// dos registros, das ligações e das marcas dela.
     /// </summary>
     private async Task ApplyRecordsAsync(IReadOnlyList<IncomingRecord> records, string kind,
         Func<IncomingRecord, KnownRecord, Task> removeAsync, Func<IncomingRecord, SyncEnvelope, Task> applyAsync)
@@ -181,16 +188,50 @@ internal sealed class SyncApply
         }
         else
         {
-            if (!await UpsertGoalAsync(goal))
+            var merged = await WithLocalDetailsAsync(goal, envelope.Version);
+            if (!await UpsertGoalAsync(merged ?? goal))
             {
                 await KeepUnreadableAsync(record);
                 return;
             }
-            await RunAsync("DELETE FROM sync_outbox WHERE record_id = @Id AND op = 'upsert'", parameters);
+            if (merged is null)
+                await RunAsync("DELETE FROM sync_outbox WHERE record_id = @Id AND op = 'upsert'", parameters);
+            else
+                await SyncOutbox.EnqueueUpsertAsync(_c, _tx, goal.Id, SyncOutbox.Goal, record.Seq, _ct);
         }
 
         await MapAsync(record, SqlText.Id(envelope.RecordId), SyncOutbox.Goal);
         await ApplyPendingAsync(goal.Id);
+    }
+
+    /// <summary>
+    /// Meta de formato 1 a 4 que venceu: ela não sabe da descrição nem das etapas (§4.3.6). Se a linha daqui tem alguma,
+    /// devolve a meta recebida com elas e 1 ms depois, para ir de volta ao servidor; senão, nulo, e a meta entra como veio.
+    /// </summary>
+    private async Task<Goal?> WithLocalDetailsAsync(Goal goal, int version)
+    {
+        if (SyncCodec.CarriesGoalDetails(version))
+            return null;
+        var local = await _c.QueryFirstOrDefaultAsync<DetailsRow>(new CommandDefinition(
+            "SELECT description AS Description, steps AS Steps FROM goals WHERE id = @Id",
+            new { Id = SqlText.Id(goal.Id) }, _tx, cancellationToken: _ct));
+        if (local is null)
+            return null;
+
+        IReadOnlyList<GoalStep> steps;
+        try
+        {
+            steps = StepsJson.Read(local.Steps);
+        }
+        catch (FormatException e)
+        {
+            // A linha daqui já não é lida; a meta recebida a substitui inteira.
+            Trace.TraceError($"Etapas locais ilegíveis na meta {goal.Id:D}; a meta recebida entra como veio: {TraceText.Types(e)}");
+            return null;
+        }
+        if (local.Description is null && steps.Count == 0)
+            return null;
+        return goal with { Description = local.Description, Steps = steps, UpdatedAt = goal.UpdatedAt.AddMilliseconds(1) };
     }
 
     private async Task ApplyCheckinAsync(IncomingRecord record, SyncEnvelope envelope)
@@ -264,9 +305,28 @@ internal sealed class SyncApply
             () => RunAsync(TagRows.UpsertLink, GoalTagRow.FromDomain(link)));
     }
 
+    /// <summary>Sem a meta, a marca entra assim mesmo e só aparece quando ela chegar com aquela etapa (§4.3.7).</summary>
+    private async Task ApplyStepCheckAsync(IncomingRecord record, SyncEnvelope envelope, Guid deviceId)
+    {
+        var check = Decode(envelope, SyncCodec.DecodeStepCheck, c => c.Id);
+        if (check is null)
+        {
+            await KeepUnreadableAsync(record);
+            return;
+        }
+        if (await IsTombstonedAsync(check.GoalId))
+        {
+            await DiscardAsync(record, envelope, SyncOutbox.StepCheck);
+            return;
+        }
+        await ApplyNewestAsync(record, envelope, deviceId, "step_checks", check.UpdatedAt, SyncOutbox.StepCheck,
+            () => RunAsync(StepCheckRows.Upsert, StepCheckRow.FromDomain(check)));
+    }
+
     /// <summary>
-    /// Regra de conflito das tags e das ligações, a mesma das metas: a edição local na fila que vence só ganha a base nova;
-    /// senão a linha remota entra e o upsert sai da fila. A visibilidade é calculada na leitura, aqui só se grava a linha.
+    /// Regra de conflito das tags, das ligações e das marcas, a mesma das metas: a edição local na fila que vence só ganha a
+    /// base nova; senão a linha remota entra e o upsert sai da fila. A visibilidade é calculada na leitura, aqui só se grava
+    /// a linha.
     /// </summary>
     private async Task ApplyNewestAsync(IncomingRecord record, SyncEnvelope envelope, Guid deviceId, string table,
         DateTimeOffset remoteUpdatedAt, string kind, Func<Task<int>> writeAsync)
@@ -341,15 +401,17 @@ internal sealed class SyncApply
         {
             await RunAsync("""
                 INSERT INTO goals (id, title, recurrence, target, measure, unit, icon, color, reminder_every_min, active_from,
-                                   active_until, active_days, start_date, end_date, created_at, updated_at, archived_at)
+                                   active_until, active_days, start_date, end_date, created_at, updated_at, archived_at,
+                                   description, steps)
                 VALUES (@Id, @Title, @Recurrence, @Target, @Measure, @Unit, @Icon, @Color, @ReminderEveryMin, @ActiveFrom,
-                        @ActiveUntil, @ActiveDays, @StartDate, @EndDate, @CreatedAt, @UpdatedAt, @ArchivedAt)
+                        @ActiveUntil, @ActiveDays, @StartDate, @EndDate, @CreatedAt, @UpdatedAt, @ArchivedAt,
+                        @Description, @Steps)
                 ON CONFLICT (id) DO UPDATE SET title = excluded.title, recurrence = excluded.recurrence, target = excluded.target,
                     measure = excluded.measure, unit = excluded.unit, icon = excluded.icon, color = excluded.color,
                     reminder_every_min = excluded.reminder_every_min, active_from = excluded.active_from,
                     active_until = excluded.active_until, active_days = excluded.active_days, start_date = excluded.start_date,
                     end_date = excluded.end_date, created_at = excluded.created_at, updated_at = excluded.updated_at,
-                    archived_at = excluded.archived_at
+                    archived_at = excluded.archived_at, description = excluded.description, steps = excluded.steps
                 """, GoalRow.FromDomain(goal));
             return true;
         }
@@ -361,8 +423,8 @@ internal sealed class SyncApply
     }
 
     /// <summary>
-    /// Tira a meta, os registros e as ligações dela e tudo o que a sincronização guarda sobre eles. Devolve quantas linhas
-    /// de meta saíram.
+    /// Tira a meta, os registros, as ligações e as marcas dela e tudo o que a sincronização guarda sobre eles. Devolve
+    /// quantas linhas de meta saíram.
     /// </summary>
     private async Task<int> RemoveGoalAsync(Guid goalId)
     {
@@ -370,10 +432,12 @@ internal sealed class SyncApply
             DELETE FROM sync_outbox WHERE record_id = @Id
                 OR record_id IN (SELECT id FROM checkins WHERE goal_id = @Id)
                 OR record_id IN (SELECT id FROM goal_tags WHERE goal_id = @Id)
+                OR record_id IN (SELECT id FROM step_checks WHERE goal_id = @Id)
                 OR record_id IN (SELECT record_id FROM sync_pending WHERE goal_id = @Id);
             DELETE FROM sync_records WHERE record_id = @Id
                 OR record_id IN (SELECT id FROM checkins WHERE goal_id = @Id)
                 OR record_id IN (SELECT id FROM goal_tags WHERE goal_id = @Id)
+                OR record_id IN (SELECT id FROM step_checks WHERE goal_id = @Id)
                 OR record_id IN (SELECT record_id FROM sync_pending WHERE goal_id = @Id);
             DELETE FROM sync_pending WHERE goal_id = @Id;
             """, new { Id = SqlText.Id(goalId) });
@@ -406,6 +470,12 @@ internal sealed class SyncApply
 
     private Task<int> RemoveLinkAsync(string recordId) => RunAsync("""
         DELETE FROM goal_tags WHERE id = @Id;
+        DELETE FROM sync_outbox WHERE record_id = @Id;
+        DELETE FROM sync_records WHERE record_id = @Id;
+        """, new { Id = recordId });
+
+    private Task<int> RemoveStepCheckAsync(string recordId) => RunAsync("""
+        DELETE FROM step_checks WHERE id = @Id;
         DELETE FROM sync_outbox WHERE record_id = @Id;
         DELETE FROM sync_records WHERE record_id = @Id;
         """, new { Id = recordId });
@@ -478,8 +548,8 @@ internal sealed class SyncApply
             """, new { Key = recordKey }, _tx, cancellationToken: _ct));
 
     /// <summary>
-    /// Data da edição local que espera envio, lida de <paramref name="table"/> (<c>goals</c>, <c>tags</c> ou
-    /// <c>goal_tags</c>, nunca texto de fora). Data que não converte não disputa: a linha já não seria enviada.
+    /// Data da edição local que espera envio, lida de <paramref name="table"/> (<c>goals</c>, <c>tags</c>, <c>goal_tags</c>
+    /// ou <c>step_checks</c>, nunca texto de fora). Data que não converte não disputa: a linha já não seria enviada.
     /// </summary>
     private async Task<DateTimeOffset?> QueuedEditAsync(string table, Guid id)
     {

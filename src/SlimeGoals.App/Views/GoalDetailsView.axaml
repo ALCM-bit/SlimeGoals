@@ -1,0 +1,140 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:views="using:SlimeGoals.App.Views"
+             xmlns:vm="using:SlimeGoals.App.ViewModels"
+             x:Class="SlimeGoals.App.Views.GoalDetailsView"
+             x:DataType="vm:GoalDetailsViewModel">
+  <!-- Detalhes da meta (specs/Descricao_e_etapas_v1.md §4.7), sobre a tela inteira, na camada do ShellView. Janela
+       centrada no layout largo e folha presa embaixo no estreito (.compact); os estilos goal-details estão no
+       Controls.axaml. O cabeçalho e o rodapé ficam fixos, e o meio rola. Os comandos são os da página Hoje, que o shell
+       passa pela árvore (TodayPageScope) -->
+  <Border Classes="goal-details">
+    <DockPanel>
+      <!-- A marca que não foi gravada volta ao que era, e o aviso aparece no topo -->
+      <Border DockPanel.Dock="Top" Classes="warning-band" Margin="0,0,0,14"
+              IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+      </Border>
+
+      <!-- Ícone, título inteiro (quebra linha, sem reticências), resumo e ✕ -->
+      <Grid DockPanel.Dock="Top" Classes="goal-details-header" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+        <Border Classes="icon-tile" VerticalAlignment="Top"
+                Background="{Binding Card.Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Bg}">
+          <Viewbox Width="22" Height="22">
+            <Canvas Width="24" Height="24">
+              <Path Classes="goal-icon" Data="{Binding Card.IconKey, Converter={StaticResource IconGeometry}}"
+                    Stroke="{Binding Card.Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
+            </Canvas>
+          </Viewbox>
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="4">
+          <TextBlock Classes="goal-details-title" Text="{Binding Card.Title}" />
+          <TextBlock Classes="goal-details-summary" Text="{Binding Summary}" />
+        </StackPanel>
+        <Button x:Name="CloseButton" Grid.Column="2" Classes="ghost icon" VerticalAlignment="Top"
+                AutomationProperties.Name="Fechar" ToolTip.Tip="Fechar"
+                Command="{Binding $self.(views:TodayPageScope.Page).CloseDetailsCommand}">
+          <Path Classes="btn-icon" Data="{StaticResource IconX}" />
+        </Button>
+      </Grid>
+
+      <!-- Rodapé fixo: "Todas as etapas feitas" à esquerda; "Editar meta" e o botão principal do cartão à direita -->
+      <Grid DockPanel.Dock="Bottom" Classes="goal-details-footer" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+        <TextBlock Classes="goal-details-done" Text="Todas as etapas feitas" IsVisible="{Binding AllStepsDone}" />
+        <Button Grid.Column="1" Classes="ghost" Content="Editar meta" VerticalAlignment="Center"
+                Command="{Binding $self.(views:TodayPageScope.Page).EditFromDetailsCommand}" />
+        <!-- O mesmo botão do cartão, com o mesmo comando e o mesmo estado. Preenchido sem etapas ou com todas feitas;
+             com etapas por fazer, neutro (classe highlight) -->
+        <views:TodayGoalActions Grid.Column="2" Classes="details-actions" DataContext="{Binding Card}"
+                                Classes.highlight="{Binding $parent[views:GoalDetailsView].((vm:GoalDetailsViewModel)DataContext).IsMainActionHighlighted}" />
+      </Grid>
+
+      <ScrollViewer Classes="goal-details-scroll" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="18">
+          <!-- Todas as tags, com o mesmo chip do cartão -->
+          <ItemsControl ItemsSource="{Binding Card.Tags}" IsVisible="{Binding Card.HasTags}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <WrapPanel ItemSpacing="8" LineSpacing="8" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:TagChipViewModel">
+                <views:TagChip Classes="small" IsHitTestVisible="False" Focusable="False" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+
+          <!-- Descrição com as quebras de linha como foram digitadas; selecionável para copiar -->
+          <SelectableTextBlock Classes="goal-details-description" Text="{Binding Description}"
+                               IsVisible="{Binding HasDescription}" />
+
+          <!-- Etapas: título, contador, barra fina e uma linha de alternar por etapa -->
+          <StackPanel Spacing="10" IsVisible="{Binding HasSteps}">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Classes="section-title" Text="Etapas" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="goal-details-counter" Text="{Binding StepsCounter}" />
+            </Grid>
+            <ProgressBar Classes="goal" Minimum="0" Maximum="1" Value="{Binding StepsFraction}" />
+            <ItemsControl ItemsSource="{Binding Steps}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Spacing="2" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:GoalStepItemViewModel">
+                  <!-- Só ida: quem marca é o comando, que grava e desfaz se a gravação falhar -->
+                  <ToggleButton Classes="step-row" IsChecked="{Binding IsChecked, Mode=OneWay}"
+                                AutomationProperties.Name="{Binding Text}"
+                                Command="{Binding $parent[views:GoalDetailsView].((vm:GoalDetailsViewModel)DataContext).ToggleStepCommand}"
+                                CommandParameter="{Binding}">
+                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                      <Border Classes="step-box">
+                        <Viewbox Width="14" Height="14">
+                          <Canvas Width="24" Height="24">
+                            <Path Classes="step-check" Data="{StaticResource IconCheck}" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                      <TextBlock Grid.Column="1" Classes="step-text" Text="{Binding Text}" />
+                    </Grid>
+                  </ToggleButton>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <!-- Informações: Lembretes (só onde há lembretes), Dias e, com início ou fim, Período -->
+          <StackPanel Classes="goal-details-info" Grid.IsSharedSizeScope="True">
+            <Border Classes="goal-details-rule" />
+            <Grid IsVisible="{Binding $self.(views:TodayPageScope.Page).ShowReminders}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="DetailsLabel" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Classes="goal-details-label" Text="Lembretes" />
+              <TextBlock Grid.Column="1" Classes="goal-details-value" Text="{Binding RemindersText}" />
+            </Grid>
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="DetailsLabel" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Classes="goal-details-label" Text="Dias" />
+              <TextBlock Grid.Column="1" Classes="goal-details-value" Text="{Binding DaysText}" />
+            </Grid>
+            <Grid IsVisible="{Binding HasPeriod}">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" SharedSizeGroup="DetailsLabel" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Classes="goal-details-label" Text="Período" />
+              <TextBlock Grid.Column="1" Classes="goal-details-value" Text="{Binding PeriodText}" />
+            </Grid>
+          </StackPanel>
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Border>
+</UserControl>

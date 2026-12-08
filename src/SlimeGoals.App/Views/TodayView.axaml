@@ -4,14 +4,16 @@
              xmlns:vm="using:SlimeGoals.App.ViewModels"
              xmlns:services="using:SlimeGoals.Core.Services"
              x:Class="SlimeGoals.App.Views.TodayView"
-             x:DataType="vm:TodayPageViewModel">
+             x:DataType="vm:TodayPageViewModel"
+             views:TodayPageScope.Page="{Binding}">
   <UserControl.Resources>
     <!-- Cada cartão fica num CollapseDecorator, com a margem de baixo dentro dele: ao sair da vista a caixa fecha a
          altura toda, sem sobrar o vão da margem (spec Concluidas_no_Hoje_v1 §4, "A animação") -->
     <DataTemplate x:Key="TodayGoalCard" x:DataType="vm:TodayGoalViewModel">
       <views:CollapseDecorator Classes.collapsing="{Binding IsCollapsing}" AnimateIn="{Binding IsEntering}"
                                CollapseElapsed="{Binding CollapseElapsed}" IsVisible="{Binding IsShown}">
-        <Border Classes="card today" Classes.met="{Binding IsMet}" Margin="0,0,0,10">
+        <!-- O toque abre os detalhes da meta, menos nos botões e nos painéis (TodayCardTap) -->
+        <Border Classes="card today" Classes.met="{Binding IsMet}" Margin="0,0,0,10" Tapped="OnCardTapped">
           <StackPanel Spacing="12">
             <!-- Duas linhas: a segunda só tem, sob os botões, o próximo lembrete (decisão 15 da interface no Android) -->
             <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14">
@@ -55,8 +57,8 @@
             <ProgressBar Classes="goal" Minimum="0" Maximum="1" views:ProgressAnimation.Value="{Binding Fraction}"
                          views:ProgressAnimation.Key="{Binding Goal.Id, StringFormat=card-{0}}" />
 
-            <!-- Tags da meta: a primeira e o "+N" (decisão 25), só se ela tem tags -->
-            <views:TodayGoalTags IsVisible="{Binding HasTags}" HorizontalAlignment="Left" />
+            <!-- Tags da meta: a primeira e o "+N" (decisão 25), e o indicador de etapas ou de descrição; some sem nenhum -->
+            <views:TodayGoalTags IsVisible="{Binding ShowsInfoLine}" HorizontalAlignment="Left" />
 
             <!-- Trechos de hoje, lançar valor e cronômetro parado -->
             <views:TodayGoalPanels>
@@ -79,7 +81,7 @@
     <DataTemplate x:Key="TodayGoalRow" x:DataType="vm:TodayGoalViewModel">
       <views:CollapseDecorator Classes.collapsing="{Binding IsCollapsing}" AnimateIn="{Binding IsEntering}"
                                CollapseElapsed="{Binding CollapseElapsed}" IsVisible="{Binding IsShown}">
-        <Border Classes="today-row" Classes.met="{Binding IsMet}">
+        <Border Classes="today-row" Classes.met="{Binding IsMet}" Tapped="OnCardTapped">
           <StackPanel Spacing="12">
             <Grid ColumnSpacing="18">
               <Grid.ColumnDefinitions>
@@ -123,11 +125,11 @@
                   </Grid.ColumnDefinitions>
                   <Grid.IsVisible>
                     <MultiBinding Converter="{x:Static BoolConverters.Or}">
-                      <Binding Path="HasTags" />
+                      <Binding Path="ShowsInfoLine" />
                       <Binding Path="HasNextReminder" />
                     </MultiBinding>
                   </Grid.IsVisible>
-                  <views:TodayGoalTags IsVisible="{Binding HasTags}" />
+                  <views:TodayGoalTags IsVisible="{Binding ShowsInfoLine}" />
                   <StackPanel Grid.Column="1" Classes="next-reminder row-reminder" IsVisible="{Binding HasNextReminder}"
                               ToolTip.Tip="Próximo lembrete">
                     <Path Data="{StaticResource IconBell}" />
@@ -619,6 +621,11 @@
       <Setter Property="Padding" Value="18,16" />
       <Setter Property="Margin" Value="0,0,0,14" />
     </Style>
+    <!-- O toque no cartão e na linha abre os detalhes da meta: a mãozinha mostra a área que abre (spec
+         Descricao_e_etapas_v1 §4.6). Os painéis do cartão voltam à seta (TodayGoalPanels) -->
+    <Style Selector="Border.card.today, Border.today-row">
+      <Setter Property="Cursor" Value="Hand" />
+    </Style>
     <Style Selector="Border.row-icon">
       <Setter Property="Width" Value="52" />
       <Setter Property="Height" Value="52" />
@@ -754,366 +761,372 @@
     </Style>
   </UserControl.Styles>
 
-  <DockPanel x:Name="PageRoot" Classes="page">
-    <!-- Cabeçalho: no desktop, a data embaixo do título e, à direita, o sino (pausa) e a próxima notificação (decisão 18);
-         no celular, só o sino à direita do título, e o cartão desce para o começo da rolagem (decisão 25; o code-behind
-         muda o cartão de lugar). Numa página estreita, a data quebra linha em vez de passar sob o sino -->
-    <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Classes="today-header">
-      <StackPanel VerticalAlignment="Center" Spacing="2">
-        <TextBlock Classes="page-title" Text="{Binding Title}" />
-        <TextBlock Classes="today-date wide-only" Text="{Binding DateText}" TextWrapping="Wrap" />
-      </StackPanel>
-      <StackPanel x:Name="HeaderTools" Grid.Column="1" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
-        <Panel Classes="today-bell-slot" IsVisible="{Binding ShowReminders}">
-          <!-- Um toque pausa ou retoma os lembretes (decisões 21 e 25): com a pausa, o sino aparece cortado -->
-          <Button Classes="today-bell" Classes.paused="{Binding IsPaused}" Command="{Binding TogglePauseCommand}"
-                  AutomationProperties.Name="{Binding PauseButtonText}" ToolTip.Tip="{Binding PauseButtonText}">
-            <Panel>
-              <Viewbox Width="26" Height="26">
+  <Panel>
+    <!-- "Editar meta" dos detalhes: a página da meta no lugar do Hoje, como nas Metas; salvar ou cancelar volta -->
+    <ContentControl Content="{Binding Editor}"
+                    IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+    <DockPanel x:Name="PageRoot" Classes="page" IsVisible="{Binding Editor, Converter={x:Static ObjectConverters.IsNull}}">
+      <!-- Cabeçalho: no desktop, a data embaixo do título e, à direita, o sino (pausa) e a próxima notificação (decisão 18);
+           no celular, só o sino à direita do título, e o cartão desce para o começo da rolagem (decisão 25; o code-behind
+           muda o cartão de lugar). Numa página estreita, a data quebra linha em vez de passar sob o sino -->
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Classes="today-header">
+        <StackPanel VerticalAlignment="Center" Spacing="2">
+          <TextBlock Classes="page-title" Text="{Binding Title}" />
+          <TextBlock Classes="today-date wide-only" Text="{Binding DateText}" TextWrapping="Wrap" />
+        </StackPanel>
+        <StackPanel x:Name="HeaderTools" Grid.Column="1" Orientation="Horizontal" Spacing="18" VerticalAlignment="Center">
+          <Panel Classes="today-bell-slot" IsVisible="{Binding ShowReminders}">
+            <!-- Um toque pausa ou retoma os lembretes (decisões 21 e 25): com a pausa, o sino aparece cortado -->
+            <Button Classes="today-bell" Classes.paused="{Binding IsPaused}" Command="{Binding TogglePauseCommand}"
+                    AutomationProperties.Name="{Binding PauseButtonText}" ToolTip.Tip="{Binding PauseButtonText}">
+              <Panel>
+                <Viewbox Width="26" Height="26">
+                  <Canvas Width="24" Height="24">
+                    <Path Classes="today-bell-icon" Data="{StaticResource IconBell}" IsVisible="{Binding !IsPaused}" />
+                    <Path Classes="today-bell-icon" Data="{StaticResource IconBellOff}" IsVisible="{Binding IsPaused}" />
+                  </Canvas>
+                </Viewbox>
+                <Ellipse Classes="today-bell-dot" IsVisible="{Binding HasReminderToday}" />
+              </Panel>
+            </Button>
+          </Panel>
+          <Border Classes="today-header-sep" Classes.shown="{Binding ShowNotificationCard}" Classes.skeleton="{Binding IsSkeleton}" />
+          <!-- Com a pausa, o mesmo cartão diz "Lembretes pausados" e troca o "em X min" por "Retomar" (decisões 21 e 25) -->
+          <Border x:Name="NotificationCard" Classes="next-notification" Classes.shown="{Binding ShowNotificationCard}"
+                  Classes.skeleton="{Binding IsSkeleton}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+              <Viewbox Width="20" Height="20" VerticalAlignment="Center">
                 <Canvas Width="24" Height="24">
-                  <Path Classes="today-bell-icon" Data="{StaticResource IconBell}" IsVisible="{Binding !IsPaused}" />
-                  <Path Classes="today-bell-icon" Data="{StaticResource IconBellOff}" IsVisible="{Binding IsPaused}" />
+                  <Path Classes="next-notification-icon" Data="{StaticResource IconBell}" IsVisible="{Binding !IsPaused}" />
+                  <Path Classes="next-notification-icon" Data="{StaticResource IconBellOff}" IsVisible="{Binding IsPaused}" />
                 </Canvas>
               </Viewbox>
-              <Ellipse Classes="today-bell-dot" IsVisible="{Binding HasReminderToday}" />
-            </Panel>
-          </Button>
-        </Panel>
-        <Border Classes="today-header-sep" Classes.shown="{Binding ShowNotificationCard}" Classes.skeleton="{Binding IsSkeleton}" />
-        <!-- Com a pausa, o mesmo cartão diz "Lembretes pausados" e troca o "em X min" por "Retomar" (decisões 21 e 25) -->
-        <Border x:Name="NotificationCard" Classes="next-notification" Classes.shown="{Binding ShowNotificationCard}"
-                Classes.skeleton="{Binding IsSkeleton}">
-          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-            <Viewbox Width="20" Height="20" VerticalAlignment="Center">
-              <Canvas Width="24" Height="24">
-                <Path Classes="next-notification-icon" Data="{StaticResource IconBell}" IsVisible="{Binding !IsPaused}" />
-                <Path Classes="next-notification-icon" Data="{StaticResource IconBellOff}" IsVisible="{Binding IsPaused}" />
-              </Canvas>
-            </Viewbox>
-            <!-- Rótulo, meta e quando ("Hoje às 11:34", "Amanhã às 08:00"); o "em X min" só para um lembrete de hoje
-                 (decisão 19). No celular estreito nada é cortado: o texto termina em reticências e "Lembretes pausados"
-                 quebra linha; no desktop o cartão tem a largura do texto e nada disso acontece -->
-            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
-              <TextBlock Text="Próxima notificação" FontSize="12" Foreground="{DynamicResource Muted}"
-                         TextTrimming="CharacterEllipsis" />
-              <TextBlock Classes="next-notification-title" Text="{Binding NextNotificationTitle}" FontSize="16"
-                         FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
-              <TextBlock Text="Lembretes pausados" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
-                         IsVisible="{Binding IsPaused}" />
-              <TextBlock Text="{Binding NextNotificationWhen}" FontSize="12" Foreground="{DynamicResource Muted}"
-                         TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
-            </StackPanel>
-            <Border Grid.Column="2" Classes="next-notification-pill" IsVisible="{Binding HasNextNotificationIn}">
-              <TextBlock Text="{Binding NextNotificationIn}" />
-            </Border>
-            <Button Grid.Column="2" Classes="next-notification-pill" Content="Retomar" VerticalAlignment="Center"
-                    IsVisible="{Binding IsPaused}" Command="{Binding TogglePauseCommand}"
-                    AutomationProperties.Name="Retomar lembretes" ToolTip.Tip="Retomar lembretes" />
-          </Grid>
-        </Border>
-      </StackPanel>
-    </Grid>
-
-    <!-- Abaixo do título a página rola inteira (decisão 14 da interface no Android): presos, o destaque, os blocos,
-         as faixas e o filtro deixavam uns 300 px para os cartões no celular -->
-    <ScrollViewer x:Name="PageScroll" Classes="page">
-      <!-- Grade, e não StackPanel: com a lista curta, a linha "*" dá à PageGrid a altura da janela, como antes da vaga;
-           o StackPanel daria só a desejada, e o arredondamento descia o conteúdo do desktop em 1 px -->
-      <Grid RowDefinitions="Auto,Auto,*">
-        <!-- Celular: a faixa de sincronização no alto da rolagem, acima do cartão da próxima notificação (spec Abertura e
-             sincronização §4); o code-behind a põe aqui. No desktop ela fica no alto da coluna da lista -->
-        <Panel x:Name="SyncBandSlot" />
-        <!-- Celular: o cartão da próxima notificação, primeiro item da rolagem, logo abaixo do título (decisão 25); o
-             code-behind o põe aqui. No desktop a vaga fica vazia e o cartão fica no cabeçalho, ao lado do sino -->
-        <Panel x:Name="NotificationSlot" Grid.Row="1" />
-        <!-- Colunas postas pelo code-behind conforme a forma: "*" ou, com o resumo ao lado, "*,320". Na primeira exibição,
-             o esqueleto fica no lugar dela (o code-behind o mostra e esconde) -->
-        <Grid x:Name="PageGrid" Grid.Row="2" Classes="today-page" RowDefinitions="Auto,Auto" IsVisible="{Binding !IsSkeleton}">
-          <!-- Resumo: destaque, blocos e "Esta semana"; o lugar de cada um vem dos estilos acima -->
-          <Grid x:Name="Summary" Classes="today-summary" RowDefinitions="Auto,Auto">
-            <!-- Cartão de destaque: progresso da semana e mascote -->
-            <Border Classes="hero">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <StackPanel VerticalAlignment="Center" Spacing="4">
-                  <TextBlock Classes="hero-label" Text="Progresso da semana" TextWrapping="Wrap" />
-                  <StackPanel Orientation="Horizontal" Spacing="2">
-                    <TextBlock Classes="hero-value" Text="{Binding WeekPercent}" />
-                    <TextBlock Classes="hero-unit" Text="%" />
-                  </StackPanel>
-                  <!-- Até 170 px, encostada à esquerda; na coluna estreita do resumo, encolhe em vez de passar sob o slime -->
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" MaxWidth="170" />
-                    </Grid.ColumnDefinitions>
-                    <ProgressBar Classes="hero" Minimum="0" Maximum="100" views:ProgressAnimation.Value="{Binding WeekPercent}"
-                                 views:ProgressAnimation.Key="week" />
-                  </Grid>
-                </StackPanel>
-                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding HasMascot}">
-                  <Border Classes="hero-bubble phone-only">
-                    <TextBlock Text="{Binding Mascot.Message}" Foreground="{DynamicResource HeroBubbleText}"
-                               FontSize="13" FontWeight="Bold" TextWrapping="Wrap" />
-                  </Border>
-                  <Panel>
-                    <views:SlimeMascot Classes="hero-slime" Pose="{Binding Mascot.Pose}" HorizontalAlignment="Center" />
-                    <!-- Três traços curtos acima e à direita do slime, como no mockup (decoração) -->
-                    <Path Classes="hero-sparkle wide-only" Data="M 2 0 L 4 8 M 12 4 L 9 11 M 20 12 L 13 15" />
-                  </Panel>
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <!-- Ícone e número, no celular e no desktop; o nome fica na dica e no leitor de tela (decisão 24).
-                 O estilo stat-fit encolhe o conteúdo só no celular, e só quando não cabe. Os quadros ▷ e ✓ trocam a vista
-                 da lista (spec Concluidas_no_Hoje_v1 §4); o da sequência só informa -->
-            <UniformGrid Classes="tiles">
-              <RadioButton Classes="stat-toggle" GroupName="today-view" IsChecked="{Binding IsInProgressView}"
-                           Classes.pulsing="{Binding IsInProgressTilePulsing}"
-                           ToolTip.Tip="Em andamento" AutomationProperties.Name="Em andamento">
-                <Border Classes="stat">
-                  <ContentControl Classes="stat-fit">
-                    <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent">
-                      <Border Classes="stat-icon progress">
-                        <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                          <Canvas Width="24" Height="24">
-                            <Path Classes="stat-icon-path" Data="{StaticResource IconPlay}" />
-                          </Canvas>
-                        </Viewbox>
-                      </Border>
-                      <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding InProgress}" VerticalAlignment="Center" />
-                    </Grid>
-                  </ContentControl>
-                </Border>
-              </RadioButton>
-              <RadioButton Classes="stat-toggle" GroupName="today-view" IsChecked="{Binding ShowCompleted}"
-                           Classes.pulsing="{Binding IsCompletedTilePulsing}"
-                           ToolTip.Tip="{Binding CompletedLabel}" AutomationProperties.Name="{Binding CompletedLabel}">
-                <Border Classes="stat">
-                  <ContentControl Classes="stat-fit">
-                    <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent">
-                      <Border Classes="stat-icon done">
-                        <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
-                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                          <Canvas Width="24" Height="24">
-                            <Path Classes="stat-icon-path" Data="{StaticResource IconCheck}" />
-                          </Canvas>
-                        </Viewbox>
-                      </Border>
-                      <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding Completed}" VerticalAlignment="Center" />
-                    </Grid>
-                  </ContentControl>
-                </Border>
-              </RadioButton>
-              <Border Classes="stat streak">
-                <ContentControl Classes="stat-fit">
-                  <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent"
-                        ToolTip.Tip="{Binding StreakTip}" AutomationProperties.Name="{Binding StreakTip}">
-                    <Border Classes="stat-icon streak">
-                      <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
-                      <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
-                        <Canvas Width="24" Height="24">
-                          <Path Classes="stat-icon-path" Data="{StaticResource IconFlame}" />
-                        </Canvas>
-                      </Viewbox>
-                    </Border>
-                    <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding StreakValue}" VerticalAlignment="Center" />
-                  </Grid>
-                </ContentControl>
+              <!-- Rótulo, meta e quando ("Hoje às 11:34", "Amanhã às 08:00"); o "em X min" só para um lembrete de hoje
+                   (decisão 19). No celular estreito nada é cortado: o texto termina em reticências e "Lembretes pausados"
+                   quebra linha; no desktop o cartão tem a largura do texto e nada disso acontece -->
+              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                <TextBlock Text="Próxima notificação" FontSize="12" Foreground="{DynamicResource Muted}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="next-notification-title" Text="{Binding NextNotificationTitle}" FontSize="16"
+                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
+                <TextBlock Text="Lembretes pausados" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                           IsVisible="{Binding IsPaused}" />
+                <TextBlock Text="{Binding NextNotificationWhen}" FontSize="12" Foreground="{DynamicResource Muted}"
+                           TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
+              </StackPanel>
+              <Border Grid.Column="2" Classes="next-notification-pill" IsVisible="{Binding HasNextNotificationIn}">
+                <TextBlock Text="{Binding NextNotificationIn}" />
               </Border>
-            </UniformGrid>
-
-            <!-- Esta semana: só na coluna ao lado (side); a vaga some fora dela, e o cartão some sem dados -->
-            <Panel Classes="today-week-slot">
-              <Border Classes="card" IsVisible="{Binding HasWeekBars}">
-                <StackPanel Spacing="12">
-                  <TextBlock Classes="section-title" Text="Esta semana" />
-                  <ItemsControl ItemsSource="{Binding WeekBars}" Height="104">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <UniformGrid Rows="1" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate x:DataType="vm:TodayWeekBarViewModel">
-                        <StackPanel VerticalAlignment="Bottom" Spacing="6">
-                          <Border Classes="week-bar" Classes.today="{Binding IsToday}" Height="{Binding BarHeight}" />
-                          <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource Muted}"
-                                     HorizontalAlignment="Center" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <TextBlock Text="Metas com progresso por dia" FontSize="12" Foreground="{DynamicResource Muted}" />
-                </StackPanel>
-              </Border>
-            </Panel>
-          </Grid>
-
-          <StackPanel Classes="today-main">
-            <!-- A faixa de sincronização (spec Abertura e sincronização §4): abre e fecha a altura. O code-behind a troca de
-                 lugar com a forma e põe o texto e a cor; fechando, ela guarda os da última vez, e o aviso de falha não volta
-                 a dizer "Sincronizando…" enquanto some. Informativa, sem botão -->
-            <Panel x:Name="SyncBandMainSlot">
-              <views:CollapseDecorator x:Name="SyncBandBox" Classes="sync-band-box" IsVisible="False">
-                <Border x:Name="SyncBand" Classes="sync-band">
-                  <!-- O espaço até o texto é a margem do spinner: sem ele (na falha), o texto começa no padding, como do
-                       outro lado -->
-                  <Grid ColumnDefinitions="Auto,*">
-                    <Arc Classes="sync-spinner" StartAngle="0" SweepAngle="270" VerticalAlignment="Center" Margin="0,0,10,0">
-                      <Arc.RenderTransform>
-                        <RotateTransform />
-                      </Arc.RenderTransform>
-                    </Arc>
-                    <TextBlock x:Name="SyncBandText" Grid.Column="1" Classes="sync-band-text" TextWrapping="Wrap"
-                               VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
-                  </Grid>
-                </Border>
-              </views:CollapseDecorator>
-            </Panel>
-
-            <Border Classes="warning-band" Margin="0,0,0,12"
-                    IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
-              <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
-            </Border>
-
-            <!-- Sessão de Pomodoro aberta: o ▶ dos cartões fica desligado, e a faixa leva à aba Tempo (spec Pomodoro §4.1) -->
-            <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasFocusBand}">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBlock Text="{Binding FocusBandText}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <Button Grid.Column="1" Classes="ghost" Content="Abrir Tempo" Command="{Binding OpenTimePageCommand}" />
-              </Grid>
-            </Border>
-
-            <!-- Cronômetro sem cartão à vista (meta fora da lista de hoje, cartão na outra vista ou escondido pelo filtro): ainda dá para parar ou descartar -->
-            <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasOffscreenTimer}">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBlock Text="{Binding OffscreenTimerText}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
-                  <Button Classes="ghost" Content="Parar" IsVisible="{Binding IsOffscreenTimerRunning}"
-                          Command="{Binding StopOffscreenTimerCommand}" />
-                  <Button Classes="ghost" Content="Descartar" Command="{Binding DiscardOffscreenTimerCommand}" />
-                </StackPanel>
-              </Grid>
-            </Border>
-
-            <!-- Permissões dos lembretes em falta (Android) -->
-            <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasPermissionWarning}">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBlock Text="{Binding PermissionWarning}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <Button Grid.Column="1" Classes="ghost" MinHeight="44" Content="Permitir" Command="{Binding RequestPermissionCommand}" />
-              </Grid>
-            </Border>
-
-            <!-- Sincronização parada há dias (conta ligada) -->
-            <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasSyncWarning}">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
-                <TextBlock Text="{Binding SyncWarning}" VerticalAlignment="Center" TextWrapping="Wrap" />
-                <Button Grid.Column="1" Classes="ghost" MinHeight="44" Content="Abrir" Command="{Binding OpenSyncCommand}" />
-              </Grid>
-            </Border>
-
-            <!-- Cabeçalho da lista. A pausa fica no sino do cabeçalho da página, no celular e no desktop (decisão 25) -->
-            <Grid Classes="today-list-header">
-              <TextBlock Classes="section-title phone-only" Text="{Binding ListTitle}" VerticalAlignment="Center" />
-              <TextBlock Classes="section-title today-list-title wide-only" Text="{Binding ListTitleWide}" VerticalAlignment="Center" />
+              <Button Grid.Column="2" Classes="next-notification-pill" Content="Retomar" VerticalAlignment="Center"
+                      IsVisible="{Binding IsPaused}" Command="{Binding TogglePauseCommand}"
+                      AutomationProperties.Name="Retomar lembretes" ToolTip.Tip="Retomar lembretes" />
             </Grid>
+          </Border>
+        </StackPanel>
+      </Grid>
 
-            <!-- Filtro por tags: "Limpar" fixo à esquerda, só com seleção; os chips rolam de lado (nunca quebram) -->
-            <StackPanel Spacing="8" Margin="0,0,0,12" DataContext="{Binding Filter}"
-                        x:DataType="vm:TodayTagFilterViewModel" IsVisible="{Binding IsVisible}">
-              <Grid ColumnDefinitions="Auto,*,Auto">
-                <Button Classes="ghost" Content="✕ Limpar" MinHeight="36" Padding="12,0" Margin="0,0,8,0" VerticalAlignment="Center"
-                        IsVisible="{Binding HasSelection}" Command="{Binding ClearCommand}" />
-                <Panel Grid.Column="1">
-                  <ScrollViewer x:Name="TagStrip" HorizontalScrollBarVisibility="Hidden"
-                                VerticalScrollBarVisibility="Disabled">
-                    <ItemsControl x:Name="TagChips" ItemsSource="{Binding Chips}">
+      <!-- Abaixo do título a página rola inteira (decisão 14 da interface no Android): presos, o destaque, os blocos,
+           as faixas e o filtro deixavam uns 300 px para os cartões no celular -->
+      <ScrollViewer x:Name="PageScroll" Classes="page">
+        <!-- Grade, e não StackPanel: com a lista curta, a linha "*" dá à PageGrid a altura da janela, como antes da vaga;
+             o StackPanel daria só a desejada, e o arredondamento descia o conteúdo do desktop em 1 px -->
+        <Grid RowDefinitions="Auto,Auto,*">
+          <!-- Celular: a faixa de sincronização no alto da rolagem, acima do cartão da próxima notificação (spec Abertura e
+               sincronização §4); o code-behind a põe aqui. No desktop ela fica no alto da coluna da lista -->
+          <Panel x:Name="SyncBandSlot" />
+          <!-- Celular: o cartão da próxima notificação, primeiro item da rolagem, logo abaixo do título (decisão 25); o
+               code-behind o põe aqui. No desktop a vaga fica vazia e o cartão fica no cabeçalho, ao lado do sino -->
+          <Panel x:Name="NotificationSlot" Grid.Row="1" />
+          <!-- Colunas postas pelo code-behind conforme a forma: "*" ou, com o resumo ao lado, "*,320". Na primeira exibição,
+               o esqueleto fica no lugar dela (o code-behind o mostra e esconde) -->
+          <Grid x:Name="PageGrid" Grid.Row="2" Classes="today-page" RowDefinitions="Auto,Auto" IsVisible="{Binding !IsSkeleton}">
+            <!-- Resumo: destaque, blocos e "Esta semana"; o lugar de cada um vem dos estilos acima -->
+            <Grid x:Name="Summary" Classes="today-summary" RowDefinitions="Auto,Auto">
+              <!-- Cartão de destaque: progresso da semana e mascote -->
+              <Border Classes="hero">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                  <StackPanel VerticalAlignment="Center" Spacing="4">
+                    <TextBlock Classes="hero-label" Text="Progresso da semana" TextWrapping="Wrap" />
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                      <TextBlock Classes="hero-value" Text="{Binding WeekPercent}" />
+                      <TextBlock Classes="hero-unit" Text="%" />
+                    </StackPanel>
+                    <!-- Até 170 px, encostada à esquerda; na coluna estreita do resumo, encolhe em vez de passar sob o slime -->
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MaxWidth="170" />
+                      </Grid.ColumnDefinitions>
+                      <ProgressBar Classes="hero" Minimum="0" Maximum="100" views:ProgressAnimation.Value="{Binding WeekPercent}"
+                                   views:ProgressAnimation.Key="week" />
+                    </Grid>
+                  </StackPanel>
+                  <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6" IsVisible="{Binding HasMascot}">
+                    <Border Classes="hero-bubble phone-only">
+                      <TextBlock Text="{Binding Mascot.Message}" Foreground="{DynamicResource HeroBubbleText}"
+                                 FontSize="13" FontWeight="Bold" TextWrapping="Wrap" />
+                    </Border>
+                    <Panel>
+                      <views:SlimeMascot Classes="hero-slime" Pose="{Binding Mascot.Pose}" HorizontalAlignment="Center" />
+                      <!-- Três traços curtos acima e à direita do slime, como no mockup (decoração) -->
+                      <Path Classes="hero-sparkle wide-only" Data="M 2 0 L 4 8 M 12 4 L 9 11 M 20 12 L 13 15" />
+                    </Panel>
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <!-- Ícone e número, no celular e no desktop; o nome fica na dica e no leitor de tela (decisão 24).
+                   O estilo stat-fit encolhe o conteúdo só no celular, e só quando não cabe. Os quadros ▷ e ✓ trocam a vista
+                   da lista (spec Concluidas_no_Hoje_v1 §4); o da sequência só informa -->
+              <UniformGrid Classes="tiles">
+                <RadioButton Classes="stat-toggle" GroupName="today-view" IsChecked="{Binding IsInProgressView}"
+                             Classes.pulsing="{Binding IsInProgressTilePulsing}"
+                             ToolTip.Tip="Em andamento" AutomationProperties.Name="Em andamento">
+                  <Border Classes="stat">
+                    <ContentControl Classes="stat-fit">
+                      <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent">
+                        <Border Classes="stat-icon progress">
+                          <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
+                          <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                              <Path Classes="stat-icon-path" Data="{StaticResource IconPlay}" />
+                            </Canvas>
+                          </Viewbox>
+                        </Border>
+                        <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding InProgress}" VerticalAlignment="Center" />
+                      </Grid>
+                    </ContentControl>
+                  </Border>
+                </RadioButton>
+                <RadioButton Classes="stat-toggle" GroupName="today-view" IsChecked="{Binding ShowCompleted}"
+                             Classes.pulsing="{Binding IsCompletedTilePulsing}"
+                             ToolTip.Tip="{Binding CompletedLabel}" AutomationProperties.Name="{Binding CompletedLabel}">
+                  <Border Classes="stat">
+                    <ContentControl Classes="stat-fit">
+                      <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent">
+                        <Border Classes="stat-icon done">
+                          <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
+                          <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                            <Canvas Width="24" Height="24">
+                              <Path Classes="stat-icon-path" Data="{StaticResource IconCheck}" />
+                            </Canvas>
+                          </Viewbox>
+                        </Border>
+                        <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding Completed}" VerticalAlignment="Center" />
+                      </Grid>
+                    </ContentControl>
+                  </Border>
+                </RadioButton>
+                <Border Classes="stat streak">
+                  <ContentControl Classes="stat-fit">
+                    <Grid Classes="stat-wide" ColumnDefinitions="Auto,Auto" Background="Transparent"
+                          ToolTip.Tip="{Binding StreakTip}" AutomationProperties.Name="{Binding StreakTip}">
+                      <Border Classes="stat-icon streak">
+                        <!-- Na grade 24×24 do ícone: com Stretch, o ícone que não é quadrado encostava no alto do círculo -->
+                        <Viewbox Width="20" Height="20" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Canvas Width="24" Height="24">
+                            <Path Classes="stat-icon-path" Data="{StaticResource IconFlame}" />
+                          </Canvas>
+                        </Viewbox>
+                      </Border>
+                      <TextBlock Grid.Column="1" Classes="stat-wide-value" Text="{Binding StreakValue}" VerticalAlignment="Center" />
+                    </Grid>
+                  </ContentControl>
+                </Border>
+              </UniformGrid>
+
+              <!-- Esta semana: só na coluna ao lado (side); a vaga some fora dela, e o cartão some sem dados -->
+              <Panel Classes="today-week-slot">
+                <Border Classes="card" IsVisible="{Binding HasWeekBars}">
+                  <StackPanel Spacing="12">
+                    <TextBlock Classes="section-title" Text="Esta semana" />
+                    <ItemsControl ItemsSource="{Binding WeekBars}" Height="104">
                       <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
-                          <StackPanel Orientation="Horizontal" Spacing="8" />
+                          <UniformGrid Rows="1" />
                         </ItemsPanelTemplate>
                       </ItemsControl.ItemsPanel>
                       <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:TagChipViewModel">
-                          <views:TagChip Command="{Binding $parent[ItemsControl].((vm:TodayTagFilterViewModel)DataContext).ToggleCommand}" />
+                        <DataTemplate x:DataType="vm:TodayWeekBarViewModel">
+                          <StackPanel VerticalAlignment="Bottom" Spacing="6">
+                            <Border Classes="week-bar" Classes.today="{Binding IsToday}" Height="{Binding BarHeight}" />
+                            <TextBlock Text="{Binding Label}" FontSize="11" Foreground="{DynamicResource Muted}"
+                                       HorizontalAlignment="Center" />
+                          </StackPanel>
                         </DataTemplate>
                       </ItemsControl.ItemTemplate>
                     </ItemsControl>
-                  </ScrollViewer>
-                  <!-- Há mais chips à direita: esmaecido até o fundo da página e a seta "›" que rola um passo (spec §4.8) -->
-                  <Border x:Name="TagStripFade" Width="60" HorizontalAlignment="Right" IsHitTestVisible="False" IsVisible="False"
-                          Background="{DynamicResource Bg}">
-                    <Border.OpacityMask>
-                      <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
-                        <GradientStop Offset="0" Color="#00000000" />
-                        <GradientStop Offset="1" Color="#FF000000" />
-                      </LinearGradientBrush>
-                    </Border.OpacityMask>
-                  </Border>
-                  <Button x:Name="TagStripMore" Width="28" Height="28" MinHeight="28" Padding="0" CornerRadius="14"
-                          HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="False"
-                          Background="{DynamicResource Surface2}" AutomationProperties.Name="Mais tags" ToolTip.Tip="Mais tags"
-                          Click="OnTagStripMore">
-                    <TextBlock Text="›" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  </Button>
-                </Panel>
-                <!-- Todas as tags, com busca, no desktop (decisão 19): marcar ali é o mesmo que tocar o chip da linha -->
-                <Button Grid.Column="2" Classes="ghost all-tags wide-only" Content="Todas as tags"
-                        AutomationProperties.Name="Todas as tags">
-                  <Button.Flyout>
-                    <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="tags-flyout">
-                      <StackPanel Width="280" Spacing="10">
-                        <TextBox Text="{Binding SearchText}" PlaceholderText="Buscar tag" />
-                        <TextBlock Text="Nenhuma tag com esse nome." FontSize="13" Foreground="{DynamicResource Muted}"
-                                   Margin="4,2" IsVisible="{Binding HasNoSearchResults}" />
-                        <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
-                          <ItemsControl x:Name="AllTagsList" ItemsSource="{Binding SearchResults}">
-                            <ItemsControl.ItemTemplate>
-                              <DataTemplate x:DataType="vm:TagChipViewModel">
-                                <Button Classes="tag-option" AutomationProperties.Name="{Binding DisplayName}"
-                                        Command="{Binding $parent[ItemsControl].((vm:TodayTagFilterViewModel)DataContext).ToggleCommand}"
-                                        CommandParameter="{Binding}">
-                                  <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
-                                    <Ellipse Width="8" Height="8" VerticalAlignment="Center"
-                                             Fill="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
-                                    <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold"
-                                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="13"
-                                               Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
-                                    <Path Grid.Column="3" Classes="tag-option-check" Data="{StaticResource IconCheck}"
-                                          IsVisible="{Binding IsSelected}" />
-                                  </Grid>
-                                </Button>
-                              </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                          </ItemsControl>
-                        </ScrollViewer>
-                      </StackPanel>
-                    </Flyout>
-                  </Button.Flyout>
-                </Button>
-              </Grid>
-              <TextBlock Text="{Binding SummaryText}" Foreground="{DynamicResource Muted}" FontSize="13"
-                         IsVisible="{Binding HasSelection}" />
-            </StackPanel>
+                    <TextBlock Text="Metas com progresso por dia" FontSize="12" Foreground="{DynamicResource Muted}" />
+                  </StackPanel>
+                </Border>
+              </Panel>
+            </Grid>
 
-            <!-- Sem metas: o aviso logo abaixo do cabeçalho, sem a lista nem os próximos lembretes -->
-            <TextBlock Text="{Binding EmptyMessage}" IsVisible="{Binding IsEmpty}" Foreground="{DynamicResource Muted}"
-                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" FontSize="15" Margin="0,24" />
-            <StackPanel IsVisible="{Binding !IsEmpty}">
-              <ItemsControl Classes="today-goals" ItemsSource="{Binding Goals}" Grid.IsSharedSizeScope="True" />
-              <!-- A vista aberta sem metas ("Tudo feito por hoje." ou nenhuma concluída), no lugar da lista -->
-              <TextBlock Classes="today-view-empty" Text="{Binding ViewEmptyMessage}" IsVisible="{Binding HasViewEmptyMessage}"
-                         Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" TextAlignment="Center"
-                         TextWrapping="Wrap" FontSize="15" Margin="0,24,0,24" />
-              <TextBlock Text="Nenhuma meta de hoje com essas tags." IsVisible="{Binding Filter.IsFilteredEmpty}"
-                         Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" FontSize="15" Margin="0,24,0,24" />
+            <StackPanel Classes="today-main">
+              <!-- A faixa de sincronização (spec Abertura e sincronização §4): abre e fecha a altura. O code-behind a troca de
+                   lugar com a forma e põe o texto e a cor; fechando, ela guarda os da última vez, e o aviso de falha não volta
+                   a dizer "Sincronizando…" enquanto some. Informativa, sem botão -->
+              <Panel x:Name="SyncBandMainSlot">
+                <views:CollapseDecorator x:Name="SyncBandBox" Classes="sync-band-box" IsVisible="False">
+                  <Border x:Name="SyncBand" Classes="sync-band">
+                    <!-- O espaço até o texto é a margem do spinner: sem ele (na falha), o texto começa no padding, como do
+                         outro lado -->
+                    <Grid ColumnDefinitions="Auto,*">
+                      <Arc Classes="sync-spinner" StartAngle="0" SweepAngle="270" VerticalAlignment="Center" Margin="0,0,10,0">
+                        <Arc.RenderTransform>
+                          <RotateTransform />
+                        </Arc.RenderTransform>
+                      </Arc>
+                      <TextBlock x:Name="SyncBandText" Grid.Column="1" Classes="sync-band-text" TextWrapping="Wrap"
+                                 VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    </Grid>
+                  </Border>
+                </views:CollapseDecorator>
+              </Panel>
+
+              <Border Classes="warning-band" Margin="0,0,0,12"
+                      IsVisible="{Binding ErrorMessage, Converter={x:Static ObjectConverters.IsNotNull}}">
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+              </Border>
+
+              <!-- Sessão de Pomodoro aberta: o ▶ dos cartões fica desligado, e a faixa leva à aba Tempo (spec Pomodoro §4.1) -->
+              <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasFocusBand}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="{Binding FocusBandText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Classes="ghost" Content="Abrir Tempo" Command="{Binding OpenTimePageCommand}" />
+                </Grid>
+              </Border>
+
+              <!-- Cronômetro sem cartão à vista (meta fora da lista de hoje, cartão na outra vista ou escondido pelo filtro): ainda dá para parar ou descartar -->
+              <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasOffscreenTimer}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="{Binding OffscreenTimerText}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Classes="ghost" Content="Parar" IsVisible="{Binding IsOffscreenTimerRunning}"
+                            Command="{Binding StopOffscreenTimerCommand}" />
+                    <Button Classes="ghost" Content="Descartar" Command="{Binding DiscardOffscreenTimerCommand}" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <!-- Permissões dos lembretes em falta (Android) -->
+              <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasPermissionWarning}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="{Binding PermissionWarning}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Classes="ghost" MinHeight="44" Content="Permitir" Command="{Binding RequestPermissionCommand}" />
+                </Grid>
+              </Border>
+
+              <!-- Sincronização parada há dias (conta ligada) -->
+              <Border Classes="inline-panel" Margin="0,0,0,12" IsVisible="{Binding HasSyncWarning}">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                  <TextBlock Text="{Binding SyncWarning}" VerticalAlignment="Center" TextWrapping="Wrap" />
+                  <Button Grid.Column="1" Classes="ghost" MinHeight="44" Content="Abrir" Command="{Binding OpenSyncCommand}" />
+                </Grid>
+              </Border>
+
+              <!-- Cabeçalho da lista. A pausa fica no sino do cabeçalho da página, no celular e no desktop (decisão 25) -->
+              <Grid Classes="today-list-header">
+                <TextBlock Classes="section-title phone-only" Text="{Binding ListTitle}" VerticalAlignment="Center" />
+                <TextBlock Classes="section-title today-list-title wide-only" Text="{Binding ListTitleWide}" VerticalAlignment="Center" />
+              </Grid>
+
+              <!-- Filtro por tags: "Limpar" fixo à esquerda, só com seleção; os chips rolam de lado (nunca quebram) -->
+              <StackPanel Spacing="8" Margin="0,0,0,12" DataContext="{Binding Filter}"
+                          x:DataType="vm:TodayTagFilterViewModel" IsVisible="{Binding IsVisible}">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <Button Classes="ghost" Content="✕ Limpar" MinHeight="36" Padding="12,0" Margin="0,0,8,0" VerticalAlignment="Center"
+                          IsVisible="{Binding HasSelection}" Command="{Binding ClearCommand}" />
+                  <Panel Grid.Column="1">
+                    <ScrollViewer x:Name="TagStrip" HorizontalScrollBarVisibility="Hidden"
+                                  VerticalScrollBarVisibility="Disabled">
+                      <ItemsControl x:Name="TagChips" ItemsSource="{Binding Chips}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="8" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate x:DataType="vm:TagChipViewModel">
+                            <views:TagChip Command="{Binding $parent[ItemsControl].((vm:TodayTagFilterViewModel)DataContext).ToggleCommand}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </ScrollViewer>
+                    <!-- Há mais chips à direita: esmaecido até o fundo da página e a seta "›" que rola um passo (spec §4.8) -->
+                    <Border x:Name="TagStripFade" Width="60" HorizontalAlignment="Right" IsHitTestVisible="False" IsVisible="False"
+                            Background="{DynamicResource Bg}">
+                      <Border.OpacityMask>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+                          <GradientStop Offset="0" Color="#00000000" />
+                          <GradientStop Offset="1" Color="#FF000000" />
+                        </LinearGradientBrush>
+                      </Border.OpacityMask>
+                    </Border>
+                    <Button x:Name="TagStripMore" Width="28" Height="28" MinHeight="28" Padding="0" CornerRadius="14"
+                            HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="False"
+                            Background="{DynamicResource Surface2}" AutomationProperties.Name="Mais tags" ToolTip.Tip="Mais tags"
+                            Click="OnTagStripMore">
+                      <TextBlock Text="›" FontSize="16" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                    </Button>
+                  </Panel>
+                  <!-- Todas as tags, com busca, no desktop (decisão 19): marcar ali é o mesmo que tocar o chip da linha -->
+                  <Button Grid.Column="2" Classes="ghost all-tags wide-only" Content="Todas as tags"
+                          AutomationProperties.Name="Todas as tags">
+                    <Button.Flyout>
+                      <Flyout Placement="BottomEdgeAlignedRight" FlyoutPresenterClasses="tags-flyout">
+                        <StackPanel Width="280" Spacing="10">
+                          <TextBox Text="{Binding SearchText}" PlaceholderText="Buscar tag" />
+                          <TextBlock Text="Nenhuma tag com esse nome." FontSize="13" Foreground="{DynamicResource Muted}"
+                                     Margin="4,2" IsVisible="{Binding HasNoSearchResults}" />
+                          <ScrollViewer MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
+                            <ItemsControl x:Name="AllTagsList" ItemsSource="{Binding SearchResults}">
+                              <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:TagChipViewModel">
+                                  <Button Classes="tag-option" AutomationProperties.Name="{Binding DisplayName}"
+                                          Command="{Binding $parent[ItemsControl].((vm:TodayTagFilterViewModel)DataContext).ToggleCommand}"
+                                          CommandParameter="{Binding}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                                      <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                                               Fill="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
+                                      <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontSize="14" FontWeight="SemiBold"
+                                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                      <TextBlock Grid.Column="2" Text="{Binding Count}" FontSize="13"
+                                                 Foreground="{DynamicResource Muted}" VerticalAlignment="Center" />
+                                      <Path Grid.Column="3" Classes="tag-option-check" Data="{StaticResource IconCheck}"
+                                            IsVisible="{Binding IsSelected}" />
+                                    </Grid>
+                                  </Button>
+                                </DataTemplate>
+                              </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                          </ScrollViewer>
+                        </StackPanel>
+                      </Flyout>
+                    </Button.Flyout>
+                  </Button>
+                </Grid>
+                <TextBlock Text="{Binding SummaryText}" Foreground="{DynamicResource Muted}" FontSize="13"
+                           IsVisible="{Binding HasSelection}" />
+              </StackPanel>
+
+              <!-- Sem metas: o aviso logo abaixo do cabeçalho, sem a lista nem os próximos lembretes -->
+              <TextBlock Text="{Binding EmptyMessage}" IsVisible="{Binding IsEmpty}" Foreground="{DynamicResource Muted}"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" FontSize="15" Margin="0,24" />
+              <StackPanel IsVisible="{Binding !IsEmpty}">
+                <ItemsControl Classes="today-goals" ItemsSource="{Binding Goals}" Grid.IsSharedSizeScope="True" />
+                <!-- A vista aberta sem metas ("Tudo feito por hoje." ou nenhuma concluída), no lugar da lista -->
+                <TextBlock Classes="today-view-empty" Text="{Binding ViewEmptyMessage}" IsVisible="{Binding HasViewEmptyMessage}"
+                           Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" TextAlignment="Center"
+                           TextWrapping="Wrap" FontSize="15" Margin="0,24,0,24" />
+                <TextBlock Text="Nenhuma meta de hoje com essas tags." IsVisible="{Binding Filter.IsFilteredEmpty}"
+                           Foreground="{DynamicResource Muted}" HorizontalAlignment="Center" FontSize="15" Margin="0,24,0,24" />
+              </StackPanel>
             </StackPanel>
-          </StackPanel>
+          </Grid>
+          <views:TodaySkeleton x:Name="Skeleton" Grid.Row="2" IsVisible="False" />
         </Grid>
-        <views:TodaySkeleton x:Name="Skeleton" Grid.Row="2" IsVisible="False" />
-      </Grid>
-    </ScrollViewer>
-  </DockPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Panel>
 </UserControl>

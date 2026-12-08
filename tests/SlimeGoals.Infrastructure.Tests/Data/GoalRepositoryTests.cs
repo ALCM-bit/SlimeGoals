@@ -284,6 +284,54 @@ public class GoalRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Add_and_get_roundtrip_description_and_steps_in_order()
+    {
+        var steps = new List<GoalStep>
+        {
+            new(Guid.NewGuid(), "Zebra \"primeiro\" 📚"),
+            new(Guid.NewGuid(), "Abelha"),
+            new(Guid.NewGuid(), "Mel"),
+        };
+        var goal = NewGoal() with { Description = "Linha 1\nLinha 2", Steps = steps };
+
+        await Repo.AddAsync(goal);
+
+        var loaded = (await Repo.GetAsync(goal.Id))!;
+        loaded.Description.Should().Be("Linha 1\nLinha 2");
+        loaded.Steps.Should().Equal(steps);
+        (await Repo.ListAsync(false)).Single().Steps.Should().Equal(steps);
+        _db.Anchor.ExecuteScalar<string>("SELECT steps FROM goals").Should()
+            .Be($"[{string.Join(",", steps.Select(s => $"{{\"id\":\"{s.Id:D}\",\"text\":{System.Text.Json.JsonSerializer.Serialize(s.Text, System.Text.Json.JsonSerializerOptions.Web)}}}"))}]");
+    }
+
+    [Fact]
+    public async Task Goal_without_description_or_steps_reads_back_empty()
+    {
+        var goal = NewGoal();
+
+        await Repo.AddAsync(goal);
+
+        var loaded = (await Repo.GetAsync(goal.Id))!;
+        loaded.Description.Should().BeNull();
+        loaded.Steps.Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task Update_replaces_steps()
+    {
+        var keep = new GoalStep(Guid.NewGuid(), "Fica");
+        var goal = NewGoal() with { Description = "A", Steps = [keep, new GoalStep(Guid.NewGuid(), "Sai")] };
+        await Repo.AddAsync(goal);
+        var added = new GoalStep(Guid.NewGuid(), "Nova");
+
+        await Repo.UpdateAsync(goal with { Description = null, Steps = [added, keep] });
+
+        var loaded = (await Repo.GetAsync(goal.Id))!;
+        loaded.Description.Should().BeNull();
+        loaded.Steps.Should().Equal(added, keep);
+    }
+
+    [Fact]
     public async Task List_excludes_archived_unless_requested_and_orders_by_created_at()
     {
         var t = new DateTimeOffset(2026, 11, 2, 12, 0, 0, TimeSpan.Zero);
@@ -311,8 +359,8 @@ public class GoalRepositoryTests : IDisposable
             var reopened = new SqliteConnectionFactory($"Data Source={path}");
             using (var c = reopened.Open())
             {
-                MigrationRunner.Migrate(c).Should().Be(11);
-                c.ExecuteScalar<long>("PRAGMA user_version").Should().Be(11);
+                MigrationRunner.Migrate(c).Should().Be(12);
+                c.ExecuteScalar<long>("PRAGMA user_version").Should().Be(12);
             }
             (await new GoalRepository(reopened).GetAsync(goal.Id)).Should().Be(goal);
         }

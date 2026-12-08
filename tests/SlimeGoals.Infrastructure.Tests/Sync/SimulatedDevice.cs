@@ -19,11 +19,13 @@ internal sealed record SnapshotCheckin(Guid Id, Guid GoalId, int Amount, bool Su
 /// <summary>
 /// O que tem de ser igual em todos os aparelhos. O que é só local (lembretes, cronômetro, tabelas da sincronização) fica de fora.
 /// <see cref="TagLines"/> fica à parte de <see cref="Lines"/>: as tags padrão existem em todo aparelho, até no vazio.
+/// <see cref="StepCheckLines"/> traz as marcas das etapas, uma linha da tabela por marca.
 /// </summary>
-internal sealed record DeviceSnapshot(IReadOnlyList<SnapshotGoal> Goals, IReadOnlyList<SnapshotCheckin> Checkins, IReadOnlyList<string> TagLines)
+internal sealed record DeviceSnapshot(IReadOnlyList<SnapshotGoal> Goals, IReadOnlyList<SnapshotCheckin> Checkins, IReadOnlyList<string> TagLines,
+    IReadOnlyList<string> StepCheckLines)
 {
     /// <summary>Uma linha por registro: a diferença entre dois aparelhos aparece legível na falha.</summary>
-    public IReadOnlyList<string> Lines => [.. Goals.Select(g => g.Row), .. Checkins.Select(c => c.Row)];
+    public IReadOnlyList<string> Lines => [.. Goals.Select(g => g.Row), .. Checkins.Select(c => c.Row), .. StepCheckLines];
 }
 
 /// <summary>Um aparelho completo: banco e relógio próprios, serviços reais e o motor ligado ao servidor da conta.</summary>
@@ -37,6 +39,7 @@ internal sealed class SimulatedDevice : IDisposable
     private readonly GoalService _goals;
     private readonly CheckinService _checkins;
     private readonly TagRepository _tags;
+    private readonly StepCheckRepository _stepChecks;
 
     /// <param name="crypto">Cripto do motor; sem ela, <see cref="PlainSyncCrypto"/>.</param>
     public SimulatedDevice(string name, Guid id, ISyncTransport server, DateTimeOffset now, ISyncCrypto? crypto = null)
@@ -55,6 +58,7 @@ internal sealed class SimulatedDevice : IDisposable
         _goals = new GoalService(goals, checkins, timers, Time, _changes, reminders);
         _checkins = new CheckinService(goals, checkins, Time, _changes);
         _tags = new TagRepository(_db.Factory);
+        _stepChecks = new StepCheckRepository(_db.Factory);
         _engine = new SyncEngine(_state, new SyncLocalStore(_db.Factory), _transport, crypto ?? new PlainSyncCrypto(), reminders, _changes, Time);
         // EnableAsync mantém o id que já existe: assim cada aparelho tem o seu, escolhido pelo teste.
         _db.Anchor.Execute("UPDATE sync_state SET device_id = @Id", new { Id = id.ToString("D") });
@@ -114,6 +118,42 @@ internal sealed class SimulatedDevice : IDisposable
             goal.ActiveFrom, goal.ActiveUntil, goal.ActiveDays, goal.StartDate, goal.EndDate, goal.Measure, goal.Unit);
         return await _goals.UpdateAsync(id, change is null ? draft : change(draft));
     }
+
+    /// <summary>Troca a descrição e as etapas da meta, como a página da meta faz. Devolve a meta gravada.</summary>
+    public async Task<Goal> SetDetails(Guid id, string description, params string[] steps)
+    {
+        var goal = await _goals.GetAsync(id) ?? throw new GoalNotFoundException(id);
+        return await EditGoal(id, goal.Title, d => d with
+        {
+            Description = description,
+            Steps = [.. steps.Select(text => new GoalStep(Guid.CreateVersion7(), text))],
+        });
+    }
+
+    /// <summary>A meta como este aparelho a guarda.</summary>
+    public async Task<Goal> GoalOf(Guid id) => await _goals.GetAsync(id) ?? throw new GoalNotFoundException(id);
+
+    /// <summary>
+    /// Marca ou desmarca a etapa no período de hoje, com o relógio deste aparelho. Sem o StepCheckService (outra tarefa),
+    /// o id e a data seguem a regra dele: id derivado e max(agora, local + 1 ms).
+    /// </summary>
+    public async Task<StepCheck> CheckStep(Guid goalId, Guid stepId, bool done = true)
+    {
+        var goal = await _goals.GetAsync(goalId) ?? throw new GoalNotFoundException(goalId);
+        var today = DateOnly.FromDateTime(Time.GetLocalNow().DateTime);
+        var start = GoalPeriod.EvaluationPeriod(goal, today)!.Value.Start;
+        var id = StepCheckIds.For(goalId, stepId, start);
+        var current = await _stepChecks.GetAsync(id);
+        var check = new StepCheck
+        {
+            Id = id, GoalId = goalId, StepId = stepId, PeriodStart = start, Checked = done, UpdatedAt = Stamp(current?.UpdatedAt),
+        };
+        await _stepChecks.SaveAsync(check);
+        return check;
+    }
+
+    /// <summary>A marca como este aparelho a guarda; nula se ele não a tem.</summary>
+    public Task<StepCheck?> StepCheckOf(Guid id) => _stepChecks.GetAsync(id);
 
     /// <summary>Arquiva a meta ativa e desarquiva a arquivada. Devolve como ela ficou.</summary>
     public async Task<Goal> ToggleArchive(Guid id)
@@ -214,7 +254,8 @@ internal sealed class SimulatedDevice : IDisposable
             (long)r["superseded"]! == 1, (string)r["done_at"]!, (string?)r["compensation_period"], (string?)r["compensation_seen"],
             Describe(r))).ToList();
         var tags = Rows("SELECT * FROM tags ORDER BY id").Concat(Rows("SELECT * FROM goal_tags ORDER BY id")).Select(Describe).ToList();
-        return new DeviceSnapshot(goals, checkins, tags);
+        var stepChecks = Rows("SELECT * FROM step_checks ORDER BY id").Select(Describe).ToList();
+        return new DeviceSnapshot(goals, checkins, tags, stepChecks);
     }
 
     private IEnumerable<IDictionary<string, object?>> Rows(string sql) =>

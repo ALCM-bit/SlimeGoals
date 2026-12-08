@@ -138,6 +138,19 @@ public partial class TodayView : UserControl
             ApplySyncBand();
     }
 
+    /// <summary>
+    /// Toque no cartão (celular) ou na linha (desktop): abre os detalhes da meta, menos nos botões, nos campos e nos
+    /// painéis do cartão (<see cref="TodayCardTap"/>; spec Descricao_e_etapas_v1 §4.6).
+    /// </summary>
+    private void OnCardTapped(object? sender, TappedEventArgs e)
+    {
+        if (sender is not Border { DataContext: TodayGoalViewModel item } card || e.Source is not Visual source
+            || DataContext is not TodayPageViewModel page || !TodayCardTap.OpensDetails(source, card))
+            return;
+        page.OpenDetailsCommand.Execute(item);
+        e.Handled = true;
+    }
+
     /// <summary>Tira o esqueleto; se ele estava na tela, a página entra esmaecendo (<see cref="TodaySyncTiming.SkeletonFade"/>).</summary>
     private void LeaveSkeleton()
     {

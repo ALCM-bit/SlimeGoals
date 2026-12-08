@@ -730,6 +730,23 @@ public class PomodoroViewModelTests
     }
 
     [Fact]
+    public async Task Manage_tags_from_the_editor_opened_by_the_pomodoro_returns_to_time()
+    {
+        await Focus.StartAsync(new FocusPlan([F(25)], 1), null);
+        _time.Advance(TimeSpan.FromMinutes(25));
+        await Focus.AdvanceAsync();
+        var vm = await Loaded();
+        var requests = new List<(SettingsSection, Type?)>();
+        _navigator.SettingsRequested += (section, returnTo) => requests.Add((section, returnTo));
+
+        vm.CreateGoalCommand.Execute(null);
+        vm.Editor!.ManageTagsCommand.Execute(null);
+
+        requests.Should().Equal((SettingsSection.Tags, typeof(TimePageViewModel)));
+        vm.Editor.Should().NotBeNull("o editor espera a volta das configurações");
+    }
+
+    [Fact]
     public async Task Create_goal_assigns_the_time_on_save_and_returns_on_cancel()
     {
         await Focus.StartAsync(new FocusPlan([F(25)], 1), null);

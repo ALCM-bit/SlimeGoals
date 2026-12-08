@@ -40,6 +40,8 @@ public sealed class SyncStateRepository(SqliteConnectionFactory db) : ISyncState
             SELECT id, '{SyncOutbox.Tag}', 'upsert', 0 FROM tags WHERE updated_at <> @Seed ORDER BY name;
             INSERT INTO sync_outbox (record_id, kind, op, base_seq)
             SELECT id, '{SyncOutbox.GoalTag}', 'upsert', 0 FROM goal_tags ORDER BY goal_id, tag_name;
+            INSERT INTO sync_outbox (record_id, kind, op, base_seq)
+            SELECT id, '{SyncOutbox.StepCheck}', 'upsert', 0 FROM step_checks ORDER BY period_start;
             """, new { Seed = SqlText.Instant(DefaultTags.Seed) }, tx, cancellationToken: ct));
         await tx.CommitAsync(ct);
     }

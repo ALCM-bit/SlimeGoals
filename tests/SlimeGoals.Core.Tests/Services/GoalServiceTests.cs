@@ -134,4 +134,66 @@ public class GoalServiceMeasureNormalizationTests
         (duration.Measure, duration.Target, duration.Unit).Should().Be((Measure.Duration, 90, (string?)null));
         (quantity.Measure, quantity.Unit).Should().Be((Measure.Quantity, "copos"));
     }
+
+    [Fact]
+    public async Task Create_keeps_description_and_step_order()
+    {
+        var steps = new List<GoalStep> { new(Guid.NewGuid(), "B"), new(Guid.NewGuid(), "A") };
+        var goal = await Service.CreateAsync(GoalValidatorTests.Valid() with { Description = "Lembrar", Steps = steps });
+
+        goal.Description.Should().Be("Lembrar");
+        goal.Steps.Should().Equal(steps);
+        (await _repo.GetAsync(goal.Id))!.Steps.Should().Equal(steps);
+    }
+
+    [Fact]
+    public async Task Description_crlf_becomes_lf_and_is_trimmed()
+    {
+        var goal = await Service.CreateAsync(GoalValidatorTests.Valid() with { Description = "  a\r\nb\rc  " });
+        goal.Description.Should().Be("a\nb\nc");
+    }
+
+    [Fact]
+    public async Task Whitespace_description_clears_it()
+    {
+        var created = await Service.CreateAsync(GoalValidatorTests.Valid() with { Description = "Algo" });
+        var updated = await Service.UpdateAsync(created.Id, GoalValidatorTests.Valid() with { Description = " \r\n " });
+        updated.Description.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Update_with_null_description_and_steps_keeps_them()
+    {
+        var steps = new List<GoalStep> { new(Guid.NewGuid(), "A") };
+        var created = await Service.CreateAsync(GoalValidatorTests.Valid() with { Description = "Algo", Steps = steps });
+
+        var updated = await Service.UpdateAsync(created.Id, GoalValidatorTests.Valid() with { Title = "Novo" });
+
+        updated.Description.Should().Be("Algo");
+        updated.Steps.Should().Equal(steps);
+    }
+
+    [Fact]
+    public async Task Update_replaces_steps_keeping_ids()
+    {
+        var first = new GoalStep(Guid.NewGuid(), "A");
+        var second = new GoalStep(Guid.NewGuid(), "B");
+        var created = await Service.CreateAsync(GoalValidatorTests.Valid() with { Steps = [first, second] });
+
+        var updated = await Service.UpdateAsync(created.Id,
+            GoalValidatorTests.Valid() with { Steps = [second, first with { Text = "  A2  " }] });
+
+        updated.Steps.Should().Equal(second, new GoalStep(first.Id, "A2"));
+    }
+
+    [Fact]
+    public async Task Step_text_is_kept_on_one_line()
+    {
+        var created = await Service.CreateAsync(GoalValidatorTests.Valid() with
+        {
+            Steps = [new GoalStep(Guid.NewGuid(), "A\r\nB\nC\rD")],
+        });
+
+        created.Steps.Single().Text.Should().Be("A B C D");
+    }
 }

@@ -62,6 +62,71 @@
           </StackPanel>
 
           <StackPanel Classes="field">
+            <TextBlock Classes="field-label" Text="Descrição (opcional)" />
+            <TextBox Text="{Binding Description}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="72" MaxHeight="144"
+                     MaxLength="{x:Static validation:GoalValidator.MaxDescriptionLength}"
+                     PlaceholderText="O que é bom lembrar antes de começar" AutomationProperties.Name="Descrição" />
+            <TextBlock Classes="field-hint" Text="{Binding DescriptionCounter}" HorizontalAlignment="Right"
+                       IsVisible="{Binding DescriptionCounter, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="field-error" Text="{Binding DescriptionError}"
+                       IsVisible="{Binding DescriptionError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+
+          <StackPanel Classes="field">
+            <TextBlock Classes="field-label" Text="Etapas (opcional)" />
+            <ItemsControl ItemsSource="{Binding Steps}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate><StackPanel Spacing="8" /></ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="vm:StepEditItemViewModel">
+                  <StackPanel Spacing="4">
+                    <Grid ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="4">
+                      <TextBox Text="{Binding Text}" MaxLength="{x:Static validation:GoalValidator.MaxStepLength}"
+                               MinHeight="48" VerticalContentAlignment="Center"
+                               AutomationProperties.Name="{Binding Number, StringFormat='Etapa {0}'}" />
+                      <Button Grid.Column="1" Classes="ghost icon" Height="48" IsEnabled="{Binding CanMoveUp}"
+                              AutomationProperties.Name="{Binding Number, StringFormat='Subir etapa {0}'}"
+                              Command="{Binding $parent[ItemsControl].((vm:GoalEditViewModel)DataContext).MoveStepUpCommand}"
+                              CommandParameter="{Binding}">
+                        <Path Classes="btn-icon" Data="{StaticResource IconChevronUp}" />
+                      </Button>
+                      <Button Grid.Column="2" Classes="ghost icon" Height="48" IsEnabled="{Binding CanMoveDown}"
+                              AutomationProperties.Name="{Binding Number, StringFormat='Descer etapa {0}'}"
+                              Command="{Binding $parent[ItemsControl].((vm:GoalEditViewModel)DataContext).MoveStepDownCommand}"
+                              CommandParameter="{Binding}">
+                        <Path Classes="btn-icon" Data="{StaticResource IconChevronDown}" />
+                      </Button>
+                      <Button Grid.Column="3" Classes="ghost icon" Height="48"
+                              AutomationProperties.Name="{Binding Number, StringFormat='Remover etapa {0}'}"
+                              Command="{Binding $parent[ItemsControl].((vm:GoalEditViewModel)DataContext).RemoveStepCommand}"
+                              CommandParameter="{Binding}">
+                        <Path Classes="btn-icon" Data="{StaticResource IconTrash}" />
+                      </Button>
+                    </Grid>
+                    <TextBlock Classes="field-error" Text="{Binding Error}"
+                               IsVisible="{Binding Error, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                  </StackPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <TextBox Text="{Binding NewStepText}" MaxLength="{x:Static validation:GoalValidator.MaxStepLength}"
+                       PlaceholderText="Nova etapa…" MinHeight="48" IsEnabled="{Binding !StepsLimitReached}" VerticalContentAlignment="Center"
+                       AutomationProperties.Name="Nova etapa">
+                <TextBox.KeyBindings>
+                  <KeyBinding Gesture="Enter" Command="{Binding AddStepCommand}" />
+                </TextBox.KeyBindings>
+              </TextBox>
+              <Button Grid.Column="1" Classes="ghost" Content="Adicionar" Height="48" Command="{Binding AddStepCommand}" />
+            </Grid>
+            <TextBlock Classes="field-hint" Text="{Binding StepsLimitMessage}" IsVisible="{Binding StepsLimitReached}" />
+            <TextBlock Classes="field-error" Text="{Binding StepsError}"
+                       IsVisible="{Binding StepsError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <TextBlock Classes="field-hint" Text="{Binding StepsHint}" TextWrapping="Wrap" />
+          </StackPanel>
+
+          <StackPanel Classes="field">
             <TextBlock Classes="field-label" Text="Tipo" />
             <Border Classes="segment" HorizontalAlignment="Left">
               <StackPanel Orientation="Horizontal">

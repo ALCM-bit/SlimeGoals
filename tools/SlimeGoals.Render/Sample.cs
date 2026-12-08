@@ -47,6 +47,7 @@ public sealed class Sample : IDisposable
         services.AddSingleton<ReportService>();
         services.AddSingleton<ReminderPause>();
         services.AddSingleton<ReminderService>();
+        services.AddSingleton<StepCheckService>();
         services.AddSlimeGoalsInfrastructure(_databasePath);
         services.AddSingleton<IReminderFormatter, ReminderFormatter>();
         services.AddSingleton<INotificationService, NullNotificationService>();
@@ -93,7 +94,7 @@ public sealed class Sample : IDisposable
                 s.GetRequiredService<TimerService>(), s.GetRequiredService<GoalService>(), TimeProvider.System,
                 s.GetRequiredService<ReminderService>(), s.GetRequiredService<DataChangeNotifier>(),
                 s.GetRequiredService<ReminderPause>(), s.GetRequiredService<ReportService>(), capabilities, permissions,
-                focus, navigator, syncAccount, s.GetRequiredService<TagService>()),
+                focus, navigator, syncAccount, s.GetRequiredService<TagService>(), s.GetRequiredService<StepCheckService>()),
             new GoalsPageViewModel(s.GetRequiredService<GoalService>(), TimeProvider.System, s.GetRequiredService<TagService>(), navigator,
                 s.GetRequiredService<DataChangeNotifier>()),
             new TimePageViewModel(new PomodoroViewModel(focus, s.GetRequiredService<GoalService>(), s.GetRequiredService<TagService>(), Clock,
@@ -137,9 +138,15 @@ public sealed class Sample : IDisposable
         var workout = await goals.CreateAsync(new GoalDraft("Treino", Recurrence.Weekly, 18000, "workout", GoalColor.Parse("#5FB0E8"),
             180, from, until, WeekDays.All, null, null, Measure.Duration) with
         { Tags = ["saúde", "treino"] });
+        // Descrição e as três etapas da spec Descricao_e_etapas_v1 §1; a primeira já marcada nesta semana
         var english = await goals.CreateAsync(new GoalDraft("Aula de inglês com a professora particular às terças", Recurrence.Weekly, 1, "language", GoalColor.Amber,
             180, from, until, WeekDays.All, null, null, Measure.Completion) with
-        { Tags = ["estudos", "idiomas"] });
+        {
+            Tags = ["estudos", "idiomas"],
+            Description = "Aula às 19h pelo Meet.",
+            Steps = [.. EnglishSteps.Select(text => new GoalStep(Guid.NewGuid(), text))],
+        });
+        await _services.GetRequiredService<StepCheckService>().SetAsync(english.Id, english.Steps[0].Id, true);
         await _services.GetRequiredService<TagService>().CreateAsync("trabalho");
         await _services.GetRequiredService<TagService>().ChangeColorAsync("trabalho", GoalColor.Coral);
 
@@ -174,6 +181,17 @@ public sealed class Sample : IDisposable
             });
         }
     }
+
+    /// <summary>As etapas da "Aula de inglês" (spec Descricao_e_etapas_v1 §1, com os textos do esboço do §4.7).</summary>
+    private static readonly IReadOnlyList<string> EnglishSteps =
+    [
+        "Revisar o vocabulário da lição 7",
+        "Fazer os exercícios do workbook",
+        "Anotar as dúvidas para levar à professora",
+    ];
+
+    /// <summary>O serviço das marcas de etapa, para as cenas dos detalhes desfazerem o que marcaram.</summary>
+    public StepCheckService StepChecks => _services.GetRequiredService<StepCheckService>();
 
     /// <summary>
     /// A janelinha do cronômetro com a meta <paramref name="title"/> rodando há 23 min 51 s. Grava o cronômetro direto no

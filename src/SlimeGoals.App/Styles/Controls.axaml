@@ -271,6 +271,13 @@
     <Setter Property="Background" Value="{DynamicResource Selected}" />
     <Setter Property="Foreground" Value="{DynamicResource Text}" />
   </Style>
+  <!-- Desligado: sem a caixa cinza do Fluent (que parecia a escolhida), só o contorno apagado -->
+  <Style Selector="Button.ghost:disabled /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="Button.ghost:disabled">
+    <Setter Property="Opacity" Value="0.4" />
+  </Style>
   <Style Selector="Button.back">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Foreground" Value="{DynamicResource Muted}" />
@@ -435,6 +442,10 @@
   <Style Selector="TextBlock.field-label">
     <Setter Property="FontSize" Value="13" />
     <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+  </Style>
+  <Style Selector="TextBlock.field-hint">
+    <Setter Property="FontSize" Value="12" />
     <Setter Property="Foreground" Value="{DynamicResource Muted}" />
   </Style>
   <Style Selector="TextBlock.field-error">
@@ -1096,6 +1107,190 @@
     <Setter Property="BorderThickness" Value="1" />
     <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
     <Setter Property="Padding" Value="14,12" />
+  </Style>
+
+  <!-- ===== Descrição e etapas (specs/Descricao_e_etapas_v1.md §4.6 e §4.7) ===== -->
+  <!-- Indicador no cartão do Hoje, depois das tags: ícone de lista e "1 de 3 etapas", ou de nota e "Descrição" -->
+  <Style Selector="StackPanel.goal-info">
+    <Setter Property="Orientation" Value="Horizontal" />
+    <Setter Property="Spacing" Value="5" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.goal-info > Path">
+    <Setter Property="Width" Value="14" />
+    <Setter Property="Height" Value="14" />
+    <Setter Property="Stretch" Value="Uniform" />
+    <Setter Property="StrokeThickness" Value="1.8" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{DynamicResource Muted}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="StackPanel.goal-info > TextBlock">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- Fundo dos detalhes: escurece a tela inteira (barra lateral e navegação inferior também) e fecha ao toque -->
+  <Style Selector="Border.goal-details-scrim">
+    <Setter Property="Background" Value="#BF08060C" />
+  </Style>
+  <!-- Detalhes no layout largo: janela centrada, até 600 px, com margem até a borda da página; o meio rola se passar
+       da altura -->
+  <Style Selector="views|GoalDetailsView">
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="MaxWidth" Value="600" />
+    <Setter Property="Margin" Value="24" />
+  </Style>
+  <Style Selector="Border.goal-details">
+    <Setter Property="Background" Value="{DynamicResource Tile}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="24" />
+    <Setter Property="Padding" Value="24,22" />
+  </Style>
+  <!-- No estreito (o mesmo critério do TodayLayout): folha presa à borda de baixo da tela, na largura toda, cantos
+       arredondados só em cima e sem alça. A altura máxima (85% da tela) vem do ShellView -->
+  <Style Selector=".compact views|GoalDetailsView">
+    <Setter Property="VerticalAlignment" Value="Bottom" />
+    <Setter Property="MaxWidth" Value="Infinity" />
+    <Setter Property="Margin" Value="0" />
+  </Style>
+  <Style Selector=".compact views|GoalDetailsView Border.goal-details">
+    <Setter Property="CornerRadius" Value="24,24,0,0" />
+    <Setter Property="BorderThickness" Value="1,1,1,0" />
+    <Setter Property="Padding" Value="20,20,20,16" />
+  </Style>
+  <!-- O meio rola com a barra no padding da direita (como o ScrollViewer.page): a barra não cobre o contador -->
+  <Style Selector="ScrollViewer.goal-details-scroll">
+    <Setter Property="Margin" Value="0,0,-16,0" />
+    <Setter Property="Padding" Value="0,0,16,0" />
+  </Style>
+  <Style Selector="Grid.goal-details-header">
+    <Setter Property="Margin" Value="0,0,0,18" />
+  </Style>
+  <Style Selector="TextBlock.goal-details-title">
+    <Setter Property="FontSize" Value="18" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.goal-details-summary">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="SelectableTextBlock.goal-details-description">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="LineHeight" Value="22" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <Style Selector="TextBlock.goal-details-counter">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="Border.goal-details-rule">
+    <Setter Property="Height" Value="1" />
+    <Setter Property="Background" Value="{DynamicResource Border}" />
+    <Setter Property="Margin" Value="0,0,0,6" />
+  </Style>
+  <Style Selector="StackPanel.goal-details-info">
+    <Setter Property="Spacing" Value="8" />
+  </Style>
+  <Style Selector="TextBlock.goal-details-label">
+    <Setter Property="FontSize" Value="13" />
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    <Setter Property="Margin" Value="0,0,16,0" />
+  </Style>
+  <Style Selector="TextBlock.goal-details-value">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <!-- Rodapé fixo, abaixo do que rola -->
+  <Style Selector="Grid.goal-details-footer">
+    <Setter Property="Margin" Value="0,16,0,0" />
+  </Style>
+  <Style Selector="TextBlock.goal-details-done">
+    <Setter Property="FontSize" Value="14" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Success}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <!-- Nos detalhes, só o botão principal do cartão; com etapas por fazer ele fica neutro (o estilo ghost), e com todas
+       feitas ou sem etapas, preenchido (highlight) -->
+  <Style Selector="views|TodayGoalActions.details-actions Panel.secondary">
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="views|TodayGoalActions.details-actions:not(.highlight) Button.primary">
+    <Setter Property="Background" Value="{DynamicResource Surface2}" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+  </Style>
+  <Style Selector="views|TodayGoalActions.details-actions:not(.highlight) Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Selected}" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+  </Style>
+  <!-- Linha de etapa: botão de alternar de 48 px na largura toda, com a caixa e o texto, que quebra linha. A margem
+       negativa põe a caixa na reta do texto acima; o fundo do Fluent não muda com a marca (a caixa é o sinal) -->
+  <Style Selector="ToggleButton.step-row">
+    <Setter Property="MinHeight" Value="48" />
+    <Setter Property="HorizontalAlignment" Value="Stretch" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Padding" Value="10,8" />
+    <Setter Property="Margin" Value="-10,0" />
+    <Setter Property="CornerRadius" Value="12" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+  </Style>
+  <Style Selector="ToggleButton.step-row /template/ ContentPresenter#PART_ContentPresenter,
+                   ToggleButton.step-row:checked /template/ ContentPresenter#PART_ContentPresenter,
+                   ToggleButton.step-row:pressed /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="Transparent" />
+  </Style>
+  <Style Selector="ToggleButton.step-row:pointerover /template/ ContentPresenter#PART_ContentPresenter,
+                   ToggleButton.step-row:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="Background" Value="{DynamicResource Surface2}" />
+  </Style>
+  <Style Selector="ToggleButton.step-row:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+    <Setter Property="BorderBrush" Value="{DynamicResource PrimarySoft}" />
+    <Setter Property="BorderThickness" Value="2" />
+  </Style>
+  <Style Selector="Border.step-box">
+    <Setter Property="Width" Value="22" />
+    <Setter Property="Height" Value="22" />
+    <Setter Property="CornerRadius" Value="6" />
+    <Setter Property="BorderThickness" Value="2" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Muted}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.step-row:checked Border.step-box">
+    <Setter Property="BorderBrush" Value="{DynamicResource Primary}" />
+    <Setter Property="Background" Value="{DynamicResource Primary}" />
+  </Style>
+  <!-- Ícone no quadro de 24 dentro de um Viewbox, como os outros: com Stretch
+       o Path encosta o desenho no canto e o ✓ sai do centro da caixa. -->
+  <Style Selector="Path.step-check">
+    <Setter Property="StrokeThickness" Value="4" />
+    <Setter Property="StrokeLineCap" Value="Round" />
+    <Setter Property="StrokeJoin" Value="Round" />
+    <Setter Property="Stroke" Value="{DynamicResource OnPrimary}" />
+    <Setter Property="IsVisible" Value="False" />
+  </Style>
+  <Style Selector="ToggleButton.step-row:checked Path.step-check">
+    <Setter Property="IsVisible" Value="True" />
+  </Style>
+  <Style Selector="TextBlock.step-text">
+    <Setter Property="FontSize" Value="15" />
+    <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+  <Style Selector="ToggleButton.step-row:checked TextBlock.step-text">
+    <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+    <Setter Property="TextDecorations" Value="Strikethrough" />
   </Style>
 
   <!-- ===== Layout estreito (Fase 7a): tudo abaixo vale só sob a classe compact (ShellView < 720px) ===== -->

@@ -27,6 +27,7 @@ public class TodayPageViewModelTests
     private readonly FakeNotificationService _notifications = new();
     private readonly DataChangeNotifier _changes = new();
     private readonly InMemorySettingsRepository _settings = new();
+    private readonly InMemoryStepCheckRepository _stepChecks = new();
 
     public TodayPageViewModelTests()
     {
@@ -42,13 +43,15 @@ public class TodayPageViewModelTests
 
     private ReminderPause Pause => new(_settings, _time, _changes);
 
+    private StepCheckService Steps => new(_goals, _stepChecks, _time, _changes);
+
     private TodayPageViewModel NewPage(PlatformCapabilities? capabilities = null, IReminderPermissions? permissions = null,
-        CheckinService? checkins = null) => new(
+        CheckinService? checkins = null, PageNavigator? navigator = null) => new(
         new ProgressService(_goals, _checkins, _timers, _time), checkins ?? CheckinService,
         new TimerService(_goals, _timers, CheckinService, _time), GoalService, _time,
         new ReminderService(_goals, _checkins, _timers, _log, _notifications, new ReminderFormatter(), _time, Pause),
         _changes, Pause, new ReportService(_goals, _checkins, _log, _time), capabilities, permissions,
-        tags: new TagService(_tagRepo, _goals, _time));
+        navigator: navigator, tags: new TagService(_tagRepo, _goals, _time), steps: Steps);
 
     private TodayPageViewModel NewPageWithAccount(FakeSyncAccount account, PageNavigator? navigator = null) => new(
         new ProgressService(_goals, _checkins, _timers, _time), CheckinService,
@@ -366,6 +369,236 @@ public class TodayPageViewModelTests
     }
 
     private static TodayGoalViewModel Card(TodayPageViewModel page, string title) => page.Goals.Single(g => g.Title == title);
+
+    // ---- Descrição e etapas (specs/Descricao_e_etapas_v1.md §4.6 e §4.7) ----
+
+    private Task<Goal> CreateWithSteps(string title, int steps, string? description = null) =>
+        GoalService.CreateAsync(new GoalDraft(title, Recurrence.Daily, 1, "book", GoalColor.Blue, 60,
+            new TimeOnly(8, 0), new TimeOnly(20, 0), WeekDays.All, null, null, Measure.Completion, null) with
+        {
+            Description = description,
+            Steps = [.. Enumerable.Range(1, steps).Select(i => new GoalStep(Guid.NewGuid(), $"Etapa {i}"))],
+        });
+
+    private async Task<(TodayPageViewModel Page, GoalDetailsViewModel Details)> OpenDetails(string title)
+    {
+        var page = await Loaded();
+        page.OpenDetailsCommand.Execute(Card(page, title));
+        return (page, page.Details!);
+    }
+
+    [Fact]
+    public async Task Card_shows_steps_counter_of_current_period()
+    {
+        var english = await CreateWithSteps("Inglês", 3);
+        await CreateWithSteps("Remédio", 1);
+        await Steps.SetAsync(english.Id, english.Steps[0].Id, true);
+        // Marca de ontem é de outro período: não conta.
+        var yesterday = new DateOnly(2026, 11, 3);
+        await _stepChecks.SaveAsync(new StepCheck
+        {
+            Id = StepCheckIds.For(english.Id, english.Steps[1].Id, yesterday),
+            GoalId = english.Id,
+            StepId = english.Steps[1].Id,
+            PeriodStart = yesterday,
+            Checked = true,
+            UpdatedAt = Now.AddDays(-1),
+        });
+
+        var page = await Loaded();
+
+        var card = Card(page, "Inglês");
+        (card.HasSteps, card.StepsDone, card.StepsText, card.HasDescriptionOnly, card.ShowsInfoLine)
+            .Should().Be((true, 1, "1 de 3 etapas", false, true));
+        card.CheckedSteps.Should().BeEquivalentTo([english.Steps[0].Id]);
+        Card(page, "Remédio").StepsText.Should().Be("0 de 1 etapa");
+    }
+
+    [Fact]
+    public async Task Card_with_description_only_shows_description_indicator()
+    {
+        await CreateWithSteps("Aula", 0, "Aula às 19h pelo Meet.");
+        await CreateWithSteps("Inglês", 2, "Levar o caderno.");
+        await CreateTagged("Nada");
+
+        var page = await Loaded();
+
+        var aula = Card(page, "Aula");
+        (aula.HasDescriptionOnly, aula.HasSteps, aula.StepsText, aula.ShowsInfoLine)
+            .Should().Be((true, false, null, true));
+        (Card(page, "Inglês").HasDescriptionOnly, Card(page, "Inglês").HasSteps).Should().Be((false, true));
+        (Card(page, "Nada").HasDescriptionOnly, Card(page, "Nada").ShowsInfoLine).Should().Be((false, false));
+    }
+
+    [Fact]
+    public async Task OpenDetails_then_toggle_saves_and_card_counter_updates()
+    {
+        var english = await CreateWithSteps("Inglês", 3);
+        var (page, details) = await OpenDetails("Inglês");
+        details.Card.Should().BeSameAs(Card(page, "Inglês"));
+
+        await details.ToggleStepCommand.ExecuteAsync(details.Steps[1]);
+
+        page.Details.Should().BeSameAs(details);
+        details.Card.Should().BeSameAs(Card(page, "Inglês"), "a recarga troca o cartão e os detalhes o acompanham");
+        Card(page, "Inglês").StepsText.Should().Be("1 de 3 etapas");
+        (details.StepsCounter, details.Steps[1].IsChecked, details.ErrorMessage).Should().Be(("1 de 3", true, null));
+        page.ErrorMessage.Should().BeNull();
+        _stepChecks.Checks.Should().ContainSingle(c => c.StepId == english.Steps[1].Id && c.Checked);
+
+        await details.ToggleStepCommand.ExecuteAsync(details.Steps[1]);
+
+        (Card(page, "Inglês").StepsText, details.StepsCounter).Should().Be(("0 de 3 etapas", "0 de 3"));
+    }
+
+    [Fact]
+    public async Task Details_follow_reload_and_close_when_goal_leaves_today()
+    {
+        var english = await CreateWithSteps("Inglês", 2);
+        var (page, details) = await OpenDetails("Inglês");
+
+        // Mudança de fora (sincronização, outro aparelho): uma etapa nova e a descrição.
+        await GoalService.UpdateAsync(english.Id, new GoalDraft("Inglês", Recurrence.Daily, 1, "book", GoalColor.Blue,
+            60, new TimeOnly(8, 0), new TimeOnly(20, 0), WeekDays.All, null, null, Measure.Completion, null) with
+        {
+            Description = "Aula às 19h.",
+            Steps = [.. english.Steps, new GoalStep(Guid.NewGuid(), "Etapa 3")],
+        });
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.Details.Should().BeSameAs(details);
+        details.Card.Should().BeSameAs(Card(page, "Inglês"));
+        (details.Steps.Count, details.StepsCounter, details.Description).Should().Be((3, "0 de 3", "Aula às 19h."));
+
+        await GoalService.ArchiveAsync(english.Id);
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.Details.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task Day_rollover_with_details_open_shows_steps_unchecked()
+    {
+        var english = await CreateWithSteps("Inglês", 3);
+        await Steps.SetAsync(english.Id, english.Steps[0].Id, true);
+        var (page, details) = await OpenDetails("Inglês");
+        details.StepsCounter.Should().Be("1 de 3");
+
+        _time.Advance(TimeSpan.FromDays(1));
+        await page.LoadCommand.ExecuteAsync(null);
+
+        details.Steps.Select(s => s.IsChecked).Should().Equal(false, false, false);
+        (details.StepsCounter, Card(page, "Inglês").StepsText).Should().Be(("0 de 3", "0 de 3 etapas"));
+    }
+
+    [Fact]
+    public async Task EditFromDetails_opens_editor_and_close_returns_to_today()
+    {
+        await CreateWithSteps("Inglês", 2);
+        var (page, _) = await OpenDetails("Inglês");
+        page.EditFromDetailsCommand.CanExecute(null).Should().BeTrue();
+
+        await page.EditFromDetailsCommand.ExecuteAsync(null);
+
+        page.Details.Should().BeNull();
+        (page.Editor!.Title, page.Editor.IsNew, page.Editor.BackText).Should().Be(("Inglês", false, "← Hoje"));
+
+        page.Editor.CancelCommand.Execute(null);
+
+        page.Editor.Should().BeNull();
+        page.Goals.Should().ContainSingle(g => g.Title == "Inglês");
+    }
+
+    [Fact]
+    public async Task Manage_tags_from_the_editor_opened_in_today_returns_to_today()
+    {
+        await CreateWithSteps("Inglês", 2);
+        var navigator = new PageNavigator();
+        var requests = new List<(SettingsSection, Type?)>();
+        navigator.SettingsRequested += (section, returnTo) => requests.Add((section, returnTo));
+        var page = NewPage(navigator: navigator);
+        await page.LoadCommand.ExecuteAsync(null);
+        page.OpenDetailsCommand.Execute(Card(page, "Inglês"));
+        await page.EditFromDetailsCommand.ExecuteAsync(null);
+
+        page.Editor!.ManageTagsCommand.Execute(null);
+
+        requests.Should().Equal((SettingsSection.Tags, typeof(TodayPageViewModel)));
+        page.Editor.Should().NotBeNull("o editor espera a volta das configurações");
+    }
+
+    [Fact]
+    public async Task Return_to_today_reloads_tags_of_the_open_editor()
+    {
+        await SeedTagsAndGoal();
+        var page = NewPage();
+        await page.LoadCommand.ExecuteAsync(null);
+        page.OpenDetailsCommand.Execute(Card(page, "Inglês"));
+        await page.EditFromDetailsCommand.ExecuteAsync(null);
+        var editor = page.Editor!;
+        await editor.Tags.ReloadCommand.ExecuteAsync(null);
+        editor.Tags.Chips.Select(c => c.Name).Should().Equal("estudos", "tarefas");
+
+        var tags = new TagService(_tagRepo, _goals, _time);
+        await tags.RenameAsync("estudos", "aulas");
+        await tags.DeleteAsync("tarefas");
+        page.Activate();
+
+        await WaitUntilAsync(() => editor.Tags.Chips.Select(c => c.Name).SequenceEqual(["aulas"]));
+    }
+
+    [Fact]
+    public async Task Data_change_with_open_editor_reloads_its_tags()
+    {
+        await SeedTagsAndGoal();
+        var page = NewPage();
+        await page.LoadCommand.ExecuteAsync(null);
+        page.OpenDetailsCommand.Execute(Card(page, "Inglês"));
+        await page.EditFromDetailsCommand.ExecuteAsync(null);
+        var editor = page.Editor!;
+        await editor.Tags.ReloadCommand.ExecuteAsync(null);
+
+        await new TagService(_tagRepo, _goals, _time).DeleteAsync("tarefas");
+        _changes.NotifyChanged();
+
+        await WaitUntilAsync(() => editor.Tags.Chips.Select(c => c.Name).SequenceEqual(["estudos"]));
+    }
+
+    [Fact]
+    public async Task Deactivate_closes_the_details()
+    {
+        await CreateWithSteps("Inglês", 2);
+        var (page, _) = await OpenDetails("Inglês");
+
+        page.Deactivate();
+
+        page.Details.Should().BeNull();
+    }
+
+    private async Task SeedTagsAndGoal()
+    {
+        var tags = new TagService(_tagRepo, _goals, _time);
+        await tags.CreateAsync("estudos");
+        await tags.CreateAsync("tarefas");
+        await CreateWithSteps("Inglês", 2);
+    }
+
+    [Fact]
+    public async Task TryGoBack_cancels_editor_then_closes_details_then_returns_false()
+    {
+        await CreateWithSteps("Inglês", 2);
+        var (page, _) = await OpenDetails("Inglês");
+        await page.EditFromDetailsCommand.ExecuteAsync(null);
+
+        page.TryGoBack().Should().BeTrue();
+        page.Editor.Should().BeNull();
+
+        page.OpenDetailsCommand.Execute(Card(page, "Inglês"));
+        page.TryGoBack().Should().BeTrue();
+        page.Details.Should().BeNull();
+
+        page.TryGoBack().Should().BeFalse();
+    }
 
     [Fact]
     public async Task Streak_tile_shows_top_current_streak_and_updates_when_today_is_met()
