@@ -108,7 +108,7 @@ public class SyncCodecTests
 
     [Theory]
     [InlineData(0)]
-    [InlineData(5)]
+    [InlineData(6)]
     public void Goal_of_unreadable_version_throws_FormatException(int version)
     {
         var act = () => SyncCodec.DecodeGoal(SyncCodec.Encode(FullGoal()), version);
@@ -191,13 +191,92 @@ public class SyncCodecTests
     }
 
     [Fact]
-    public void Format_5_is_unreadable()
+    public void Format_6_is_unreadable()
     {
-        SyncCodec.FormatVersion.Should().Be(4);
-        var goal = () => SyncCodec.DecodeGoal(SyncCodec.Encode(FullGoal()), 5);
-        var tag = () => SyncCodec.DecodeTag(SyncCodec.Encode(NewTag(GoalColor.Pink)), 5);
+        SyncCodec.FormatVersion.Should().Be(5);
+        var goal = () => SyncCodec.DecodeGoal(SyncCodec.Encode(FullGoal()), 6);
+        var tag = () => SyncCodec.DecodeTag(SyncCodec.Encode(NewTag(GoalColor.Pink)), 6);
         goal.Should().Throw<FormatException>();
         tag.Should().Throw<FormatException>();
+    }
+
+    // Formato 5: descrição, etapas e marcas de etapa (spec Descricao_e_etapas_v1 §4.3)
+    private static readonly Guid StepA = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid StepB = Guid.Parse("22222222-2222-2222-2222-222222222222");
+
+    [Fact]
+    public void Goal_with_description_and_steps_roundtrips_in_order()
+    {
+        var goal = FullGoal() with
+        {
+            Description = "Lembrar de\nrespirar",
+            Steps = [new GoalStep(StepB, "Segunda"), new GoalStep(StepA, "Primeira")],
+        };
+        var decoded = SyncCodec.DecodeGoal(SyncCodec.Encode(goal), SyncCodec.FormatVersion);
+        decoded.Should().BeEquivalentTo(goal);
+        decoded.Steps.Select(s => s.Id).Should().Equal(StepB, StepA);
+        SyncCodec.CarriesGoalDetails(SyncCodec.FormatVersion).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Goal_format_5_without_steps_decodes_to_empty()
+    {
+        var json = SyncCodec.Encode(FullGoal());
+        json.Should().NotContain("steps");
+        SyncCodec.DecodeGoal(json, 5).Steps.Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Goal_format_4_decodes_without_details_and_CarriesGoalDetails_is_false()
+    {
+        var goal = FullGoal() with { Description = "x", Steps = [new GoalStep(StepA, "a")] };
+        var decoded = SyncCodec.DecodeGoal(SyncCodec.Encode(goal), 4);
+        decoded.Description.Should().BeNull();
+        decoded.Steps.Should().BeEmpty();
+        for (var v = 1; v <= 4; v++) SyncCodec.CarriesGoalDetails(v).Should().BeFalse();
+    }
+
+    [Fact]
+    public void Goal_step_without_text_is_FormatException()
+    {
+        var noText = SyncCodec.Encode(FullGoal()).TrimEnd('}') + ",\"steps\":[{\"id\":\"" + StepA + "\"}]}";
+        var noId = SyncCodec.Encode(FullGoal()).TrimEnd('}') + ",\"steps\":[{\"text\":\"a\"}]}";
+        var act1 = () => SyncCodec.DecodeGoal(noText, 5);
+        var act2 = () => SyncCodec.DecodeGoal(noId, 5);
+        act1.Should().Throw<FormatException>();
+        act2.Should().Throw<FormatException>();
+    }
+
+    private static StepCheck NewCheck(DateOnly period) => new()
+    {
+        Id = StepCheckIds.For(Guid.Parse("33333333-3333-3333-3333-333333333333"), StepA, period),
+        GoalId = Guid.Parse("33333333-3333-3333-3333-333333333333"),
+        StepId = StepA,
+        PeriodStart = period,
+        Checked = true,
+        UpdatedAt = T0,
+    };
+
+    [Fact]
+    public void StepCheck_roundtrips_with_derived_id()
+    {
+        var check = NewCheck(new DateOnly(2026, 12, 7));
+        var json = SyncCodec.Encode(check);
+        json.Should().Contain("\"periodStart\":\"2026-12-07\"").And.Contain("\"checked\":true");
+        SyncCodec.DecodeStepCheck(json).Should().BeEquivalentTo(check);
+        SyncCodec.DecodeStepCheck(SyncCodec.Encode(check with { Checked = false })).Checked.Should().BeFalse();
+    }
+
+    [Fact]
+    public void StepCheck_with_bad_period_is_FormatException()
+    {
+        var json = SyncCodec.Encode(NewCheck(new DateOnly(2026, 12, 7)));
+        var bad = () => SyncCodec.DecodeStepCheck(json.Replace("2026-12-07", "07/12/2026"));
+        var missing = () => SyncCodec.DecodeStepCheck(json.Replace("\"periodStart\"", "\"x\""));
+        var empty = () => SyncCodec.DecodeStepCheck("{}");
+        bad.Should().Throw<FormatException>();
+        missing.Should().Throw<FormatException>();
+        empty.Should().Throw<FormatException>();
     }
 
     // Formato 4: a cor como #RRGGBB (spec Cores_barra_e_Pomodoro_v1 §5.2)

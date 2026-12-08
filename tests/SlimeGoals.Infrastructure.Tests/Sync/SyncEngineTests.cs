@@ -380,7 +380,7 @@ public class SyncEngineTests : IDisposable
 
         var record = _server.Records.Should().ContainSingle().Subject;
         var envelope = _crypto.Open(record.RecordKey, record.Blob!);
-        envelope.Should().Be(new SyncEnvelope(4, SyncRecordKind.Goal, goal.Id, Me, envelope.Payload));
+        envelope.Should().Be(new SyncEnvelope(5, SyncRecordKind.Goal, goal.Id, Me, envelope.Payload));
         SyncCodec.DecodeGoal(envelope.Payload, envelope.Version).Id.Should().Be(goal.Id);
     }
 

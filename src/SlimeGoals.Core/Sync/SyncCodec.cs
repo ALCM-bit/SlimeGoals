@@ -13,11 +13,13 @@ namespace SlimeGoals.Core.Sync;
 /// Formato 3: tags e ligações de meta (spec Tags_v1 §4.4); a meta e o registro de check-in não mudam.
 /// Formato 4: a cor da meta e da tag como <c>#RRGGBB</c> (spec Cores_barra_e_Pomodoro_v1 §5.2). Do 1 ao 3 ela vinha pelo
 /// nome (<c>Purple</c>, <c>Pink</c>, <c>Amber</c>, <c>Green</c>) e ainda é lida assim.
+/// Formato 5: descrição e etapas na meta e as marcas de etapa por período (spec Descricao_e_etapas_v1 §4.3). Do 1 ao 4 a meta
+/// vem sem descrição e sem etapas; quem aplica decide por <see cref="CarriesGoalDetails"/>.
 /// </summary>
 public static partial class SyncCodec
 {
     /// <summary>Versão que este aparelho envia.</summary>
-    public const int FormatVersion = 4;
+    public const int FormatVersion = 5;
 
     /// <summary>Versão mais antiga que este aparelho ainda lê.</summary>
     public const int MinReadableVersion = 1;
@@ -27,6 +29,9 @@ public static partial class SyncCodec
     private const string DateFormat = "yyyy-MM-dd";
     private const string TimeFormat = "HH:mm";
     private const string InstantFormat = "O";
+
+    /// <summary>Só o formato 5 traz descrição e etapas; antes, a meta recebida não deve apagar as do aparelho.</summary>
+    public static bool CarriesGoalDetails(int version) => version >= 5;
 
     public static string Encode(Goal goal) => JsonSerializer.Serialize(new GoalDto
     {
@@ -47,6 +52,8 @@ public static partial class SyncCodec
         CreatedAt = FormatInstant(goal.CreatedAt),
         UpdatedAt = FormatInstant(goal.UpdatedAt),
         ArchivedAt = FormatInstant(goal.ArchivedAt),
+        Description = goal.Description,
+        Steps = goal.Steps.Count == 0 ? null : goal.Steps.Select(step => new StepDto { Id = step.Id, Text = step.Text }).ToList(),
     }, SyncJsonContext.Default.GoalDto);
 
     /// <summary>No formato 1, o alvo da meta de tempo vem em minutos e sai em segundos.</summary>
@@ -74,6 +81,8 @@ public static partial class SyncCodec
             CreatedAt = ParseInstant(Required(dto.CreatedAt, "createdAt")),
             UpdatedAt = ParseInstant(Required(dto.UpdatedAt, "updatedAt")),
             ArchivedAt = ParseOptionalInstant(dto.ArchivedAt),
+            Description = CarriesGoalDetails(version) ? dto.Description : null,
+            Steps = CarriesGoalDetails(version) ? ReadSteps(dto.Steps) : [],
         };
         return version == 1 && goal.Measure == Measure.Duration
             ? goal with { Target = ToSeconds(goal.Target) }
@@ -163,6 +172,38 @@ public static partial class SyncCodec
             RemovedAt = ParseOptionalInstant(dto.RemovedAt),
         };
     });
+
+    public static string Encode(StepCheck check) => JsonSerializer.Serialize(new StepCheckDto
+    {
+        GoalId = check.GoalId,
+        StepId = check.StepId,
+        PeriodStart = FormatDate(check.PeriodStart),
+        Checked = check.Checked,
+        UpdatedAt = FormatInstant(check.UpdatedAt),
+    }, SyncJsonContext.Default.StepCheckDto);
+
+    /// <exception cref="FormatException">Conteúdo inválido ou campo ausente.</exception>
+    public static StepCheck DecodeStepCheck(string json) => Read(() =>
+    {
+        var dto = JsonSerializer.Deserialize(json, SyncJsonContext.Default.StepCheckDto) ?? throw new FormatException("Conteúdo vazio.");
+        var goalId = Required(dto.GoalId, "goalId");
+        var stepId = Required(dto.StepId, "stepId");
+        var period = ParseDate(Required(dto.PeriodStart, "periodStart")) ?? throw new FormatException("Período ausente.");
+        return new StepCheck
+        {
+            Id = StepCheckIds.For(goalId, stepId, period),
+            GoalId = goalId,
+            StepId = stepId,
+            PeriodStart = period,
+            Checked = Required(dto.Checked, "checked"),
+            UpdatedAt = ParseInstant(Required(dto.UpdatedAt, "updatedAt")),
+        };
+    });
+
+    private static List<GoalStep> ReadSteps(List<StepDto>? steps) =>
+        (steps ?? []).Select(step => new GoalStep(
+            Required(step?.Id, "steps.id"),
+            Required(step?.Text, "steps.text"))).ToList();
 
     private static string RequiredTagName(string? value, string field)
     {
@@ -266,6 +307,23 @@ public static partial class SyncCodec
         public string? CreatedAt { get; set; }
         public string? UpdatedAt { get; set; }
         public string? ArchivedAt { get; set; }
+        public string? Description { get; set; }
+        public List<StepDto>? Steps { get; set; }
+    }
+
+    internal sealed class StepDto
+    {
+        public Guid? Id { get; set; }
+        public string? Text { get; set; }
+    }
+
+    internal sealed class StepCheckDto
+    {
+        public Guid? GoalId { get; set; }
+        public Guid? StepId { get; set; }
+        public string? PeriodStart { get; set; }
+        public bool? Checked { get; set; }
+        public string? UpdatedAt { get; set; }
     }
 
     internal sealed class CheckinDto
@@ -306,5 +364,6 @@ public static partial class SyncCodec
     [JsonSerializable(typeof(CheckinDto))]
     [JsonSerializable(typeof(TagDto))]
     [JsonSerializable(typeof(GoalTagDto))]
+    [JsonSerializable(typeof(StepCheckDto))]
     internal sealed partial class SyncJsonContext : JsonSerializerContext;
 }
