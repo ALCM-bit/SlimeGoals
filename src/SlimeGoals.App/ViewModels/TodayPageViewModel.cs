@@ -39,6 +39,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     private ITimer? _ticker;
     private ITimer? _minuteTicker;
     private IReadOnlyList<UpcomingReminder> _upcoming = [];
+    /// <summary>A meta da posição mostrada no carrossel; nulo é a primeira (a mais próxima).</summary>
+    private Guid? _shownNotificationGoal;
     private SynchronizationContext? _ui;
     private ActiveTimer? _activeTimer;
     private ActiveTimer? _offscreenTimer;
@@ -136,6 +138,23 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HasNextNotificationIn))]
     public partial string? NextNotificationIn { get; set; }
+
+    /// <summary>"2 de 4": a posição no carrossel. Nulo com uma meta só ou com a pausa.</summary>
+    [ObservableProperty] public partial string? NotificationPositionText { get; set; }
+
+    /// <summary>Mais de uma meta com próximo disparo e sem pausa: o contador e as setas aparecem.</summary>
+    [ObservableProperty] public partial bool HasManyNotifications { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ShowPreviousNotificationCommand))]
+    public partial bool CanShowPreviousNotification { get; set; }
+
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(ShowNextNotificationCommand))]
+    public partial bool CanShowNextNotification { get; set; }
+
+    /// <summary>Uma posição por meta, em ordem de horário; a View usa para medir a largura do cartão.</summary>
+    [ObservableProperty] public partial IReadOnlyList<NotificationItem> Notifications { get; set; } = [];
 
     public bool HasNextNotification => NextNotificationTitle is not null;
 
@@ -475,6 +494,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// <summary>Ao voltar para a tela, a lista abre em "Em andamento".</summary>
     public override void Activate()
     {
+        _shownNotificationGoal = null;
         ShowCompleted = false;
         _settleNextLoad = true;
         LoadCommand.Execute(null);
@@ -737,6 +757,8 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             return;
 
         IsPaused = paused;
+        if (paused)
+            _shownNotificationGoal = null;
         _upcoming = upcoming;
         UpdateNextNotification();
         // Um só enquanto o Hoje está aberto (o Deactivate o para): o "em X min" anda mesmo sem recarga.
@@ -1213,17 +1235,49 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             _ui.Post(_ => action(), null);
     }
 
-    /// <summary>O menor disparo ainda por vir; o "em X min" e a bolinha do sino, só se ele cai hoje.</summary>
+    /// <summary>
+    /// Monta o carrossel: uma posição por meta, a mais próxima primeiro. Fica na meta mostrada enquanto ela está na
+    /// lista; se saiu, volta à primeira. A bolinha do sino e o "em X min" só olham o disparo de hoje.
+    /// </summary>
     private void UpdateNextNotification()
     {
         var now = time.GetUtcNow();
         var today = Today();
-        var next = _upcoming.Where(u => u.At > now).MinBy(u => u.At);
-        var isToday = next is not null && DateOnly.FromDateTime(Local(next.At)) == today;
-        NextNotificationTitle = next?.Goal.Title;
-        NextNotificationWhen = next is null ? null : WhenText(Local(next.At), today);
-        NextNotificationIn = isToday ? RelativeIn(next!.At - now) : null;
-        HasReminderToday = isToday;
+        var list = _upcoming.Where(u => u.At > now).OrderBy(u => u.At).ToList();
+        var index = _shownNotificationGoal is { } shown ? list.FindIndex(u => u.Goal.Id == shown) : 0;
+        if (index < 0)
+        {
+            index = 0;
+            _shownNotificationGoal = null;
+        }
+        var current = list.Count > 0 ? list[index] : null;
+        var isToday = current is not null && DateOnly.FromDateTime(Local(current.At)) == today;
+        NextNotificationTitle = current?.Goal.Title;
+        NextNotificationWhen = current is null ? null : WhenText(Local(current.At), today);
+        NextNotificationIn = isToday ? RelativeIn(current!.At - now) : null;
+        Notifications = list.Select(u => new NotificationItem(u.Goal.Title, WhenText(Local(u.At), today))).ToList();
+        var many = list.Count > 1 && !IsPaused;
+        HasManyNotifications = many;
+        NotificationPositionText = many ? $"{index + 1} de {list.Count}" : null;
+        CanShowPreviousNotification = many && index > 0;
+        CanShowNextNotification = many && index < list.Count - 1;
+        HasReminderToday = list.Count > 0 && DateOnly.FromDateTime(Local(list[0].At)) == today;
+    }
+
+    [RelayCommand(CanExecute = nameof(CanShowPreviousNotification))]
+    private void ShowPreviousNotification() => MoveNotification(-1);
+
+    [RelayCommand(CanExecute = nameof(CanShowNextNotification))]
+    private void ShowNextNotification() => MoveNotification(1);
+
+    private void MoveNotification(int step)
+    {
+        var now = time.GetUtcNow();
+        var list = _upcoming.Where(u => u.At > now).OrderBy(u => u.At).ToList();
+        var current = _shownNotificationGoal is { } shown ? list.FindIndex(u => u.Goal.Id == shown) : 0;
+        var target = Math.Clamp(Math.Max(current, 0) + step, 0, list.Count - 1);
+        _shownNotificationGoal = target == 0 ? null : list[target].Goal.Id;
+        UpdateNextNotification();
     }
 
     private DateTime Local(DateTimeOffset at) => TimeZoneInfo.ConvertTime(at, time.LocalTimeZone).DateTime;
