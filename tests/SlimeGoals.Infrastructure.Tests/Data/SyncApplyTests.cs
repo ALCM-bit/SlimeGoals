@@ -21,6 +21,7 @@ public class SyncApplyTests : IDisposable
     private GoalRepository Goals => new(_db.Factory);
     private CheckinRepository Checkins => new(_db.Factory);
     private TagRepository Tags => new(_db.Factory);
+    private StepCheckRepository StepChecks => new(_db.Factory);
 
     public SyncApplyTests() => _db.Anchor.Execute("UPDATE sync_state SET enabled = 1");
 
@@ -68,6 +69,28 @@ public class SyncApplyTests : IDisposable
 
     private static IncomingRecord In(GoalTag link, long seq, Guid? device = null) =>
         new(Key(link.Id), seq, new SyncEnvelope(SyncCodec.FormatVersion, SyncRecordKind.GoalTag, link.Id, device ?? Other, SyncCodec.Encode(link)));
+
+    private static StepCheck NewCheck(Guid goalId, Guid? stepId = null, bool done = true, DateTimeOffset? updatedAt = null)
+    {
+        var step = stepId ?? Guid.CreateVersion7();
+        return new StepCheck
+        {
+            Id = StepCheckIds.For(goalId, step, Period), GoalId = goalId, StepId = step, PeriodStart = Period, Checked = done,
+            UpdatedAt = updatedAt ?? T0,
+        };
+    }
+
+    private static IncomingRecord In(StepCheck check, long seq, Guid? device = null) =>
+        new(Key(check.Id), seq, new SyncEnvelope(SyncCodec.FormatVersion, SyncRecordKind.StepCheck, check.Id, device ?? Other, SyncCodec.Encode(check)));
+
+    private static Goal WithDetails(Goal goal) => goal with
+    {
+        Description = "Antes de começar, encha a garrafa.",
+        Steps = [new GoalStep(Guid.CreateVersion7(), "Encher a garrafa"), new GoalStep(Guid.CreateVersion7(), "Beber")],
+    };
+
+    private string? GoalColumn(Guid goalId, string column) => _db.Anchor.ExecuteScalar<string>(
+        $"SELECT {column} FROM goals WHERE id = @Id", new { Id = goalId.ToString("D") });
 
     private async Task<Tag?> TagAsync(string name) => (await Tags.ListTagsAsync()).SingleOrDefault(t => t.Name == name);
 
@@ -1301,5 +1324,220 @@ public class SyncApplyTests : IDisposable
         Record(gone.Id).Should().BeNull();
         QueueRow(queued.Id).Should().Be(new QueueLine("upsert", 0, "tag"));
         (await Goals.GetAsync(goal.Id))!.Tags.Should().Equal("leitura");
+    }
+
+    // Etapas e marcas
+
+    [Fact]
+    public async Task Format5_goal_replaces_description_and_steps()
+    {
+        var goal = WithDetails(NewGoal());
+        await ApplyAsync(1, In(goal, 1));
+        (await Goals.GetAsync(goal.Id)).Should().BeEquivalentTo(goal);
+
+        var changed = goal with { Description = "Outra", Steps = [new GoalStep(Guid.CreateVersion7(), "Só esta")], UpdatedAt = T0.AddMinutes(1) };
+        await ApplyAsync(2, In(changed, 2));
+        (await Goals.GetAsync(goal.Id)).Should().BeEquivalentTo(changed);
+
+        var cleared = changed with { Description = null, Steps = [], UpdatedAt = T0.AddMinutes(2) };
+        await ApplyAsync(3, In(cleared, 3));
+        (await Goals.GetAsync(goal.Id)).Should().BeEquivalentTo(cleared);
+        Count("sync_outbox").Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Format4_goal_that_wins_keeps_local_details_and_requeues()
+    {
+        var goal = WithDetails(NewGoal());
+        await ApplyAsync(1, In(goal, 1));
+        var remote = goal with { Title = "Do aparelho antigo", Description = null, Steps = [], UpdatedAt = T0.AddMinutes(5) };
+
+        await ApplyAsync(2, In(remote, 2, version: 4));
+
+        (await Goals.GetAsync(goal.Id)).Should().BeEquivalentTo(remote with
+        {
+            Description = goal.Description,
+            Steps = goal.Steps,
+            UpdatedAt = remote.UpdatedAt.AddMilliseconds(1),
+        });
+        QueueRow(goal.Id).Should().Be(new QueueLine("upsert", 2, "goal"));
+        Record(goal.Id).Should().Be(new RecordLine(2, Key(goal.Id), "goal", 1));
+    }
+
+    [Fact]
+    public async Task Format4_goal_that_beats_a_queued_edit_keeps_local_details_and_requeues()
+    {
+        var goal = NewGoal();
+        await ApplyAsync(1, In(goal, 1));
+        var local = WithDetails(goal) with { UpdatedAt = T0.AddMinutes(1) };
+        await Goals.UpdateAsync(local);
+        var remote = goal with { Title = "Do aparelho antigo", UpdatedAt = T0.AddMinutes(5) };
+
+        await ApplyAsync(2, In(remote, 2, version: 4));
+
+        var stored = (await Goals.GetAsync(goal.Id))!;
+        stored.Title.Should().Be("Do aparelho antigo");
+        stored.Description.Should().Be(local.Description);
+        stored.Steps.Should().Equal(local.Steps);
+        stored.UpdatedAt.Should().Be(remote.UpdatedAt.AddMilliseconds(1));
+        QueueRow(goal.Id).Should().Be(new QueueLine("upsert", 2, "goal"));
+    }
+
+    [Fact]
+    public async Task Format4_goal_that_loses_to_a_queued_edit_changes_nothing()
+    {
+        var goal = NewGoal();
+        await ApplyAsync(1, In(goal, 1));
+        var local = WithDetails(goal) with { UpdatedAt = T0.AddMinutes(5) };
+        await Goals.UpdateAsync(local);
+
+        await ApplyAsync(2, In(goal with { Title = "Do aparelho antigo", UpdatedAt = T0.AddMinutes(1) }, 2, version: 4));
+
+        (await Goals.GetAsync(goal.Id)).Should().BeEquivalentTo(local);
+        QueueRow(goal.Id).Should().Be(new QueueLine("upsert", 2, "goal"));
+    }
+
+    [Fact]
+    public async Task Format4_goal_without_local_details_is_applied_as_today()
+    {
+        var known = NewGoal();
+        await ApplyAsync(1, In(known, 1));
+        var remote = known with { Title = "Do aparelho antigo", UpdatedAt = T0.AddMinutes(5) };
+        var unknown = NewGoal();
+
+        await ApplyAsync(3, In(remote, 2, version: 4), In(unknown, 3, version: 4));
+
+        (await Goals.GetAsync(known.Id)).Should().BeEquivalentTo(remote);
+        (await Goals.GetAsync(unknown.Id)).Should().BeEquivalentTo(unknown);
+        GoalColumn(unknown.Id, "steps").Should().Be("[]");
+        Count("sync_outbox").Should().Be(0);
+    }
+
+    [Fact]
+    public async Task Remote_step_check_newer_replaces_local()
+    {
+        var goal = NewGoal();
+        await ApplyAsync(1, In(goal, 1));
+        var local = NewCheck(goal.Id);
+        await StepChecks.SaveAsync(local);
+        var remote = local with { Checked = false, UpdatedAt = T0.AddMinutes(5) };
+
+        await ApplyAsync(2, In(remote, 2));
+
+        (await StepChecks.GetAsync(local.Id)).Should().Be(remote);
+        QueueRow(local.Id).Should().BeNull();
+        Record(local.Id).Should().Be(new RecordLine(2, Key(local.Id), "step_check", 1));
+    }
+
+    [Fact]
+    public async Task Queued_local_step_check_newer_wins_and_keeps_queue()
+    {
+        var goal = NewGoal();
+        await ApplyAsync(1, In(goal, 1));
+        var local = NewCheck(goal.Id, updatedAt: T0.AddMinutes(5));
+        await StepChecks.SaveAsync(local);
+
+        await ApplyAsync(3, In(local with { Checked = false, UpdatedAt = T0.AddMinutes(1) }, 3));
+
+        (await StepChecks.GetAsync(local.Id)).Should().Be(local);
+        QueueRow(local.Id).Should().Be(new QueueLine("upsert", 3, "step_check"));
+        Record(local.Id).Should().Be(new RecordLine(3, Key(local.Id), "step_check", 1));
+    }
+
+    [Fact]
+    public async Task Step_check_for_missing_goal_is_stored()
+    {
+        var check = NewCheck(Guid.CreateVersion7());
+
+        await ApplyAsync(1, In(check, 1));
+
+        (await StepChecks.GetAsync(check.Id)).Should().Be(check);
+        Count("sync_pending").Should().Be(0);
+        Count("sync_outbox").Should().Be(0);
+        Record(check.Id).Should().Be(new RecordLine(1, Key(check.Id), "step_check", 1));
+    }
+
+    [Fact]
+    public async Task Step_check_for_tombstoned_goal_is_discarded()
+    {
+        var goalId = Guid.CreateVersion7();
+        var check = NewCheck(goalId);
+        _db.Anchor.Execute("INSERT INTO sync_tombstones (goal_id) VALUES (@Id)", new { Id = goalId.ToString("D") });
+
+        await ApplyAsync(4, In(check, 4));
+
+        Count("step_checks").Should().Be(0);
+        QueueRow(check.Id).Should().Be(new QueueLine("delete", 4, "step_check"));
+        Record(check.Id).Should().Be(new RecordLine(4, Key(check.Id), "step_check", 1));
+    }
+
+    [Fact]
+    public async Task Step_check_payload_with_another_id_is_invalid()
+    {
+        var check = NewCheck(Guid.CreateVersion7());
+        var envelope = new SyncEnvelope(SyncCodec.FormatVersion, SyncRecordKind.StepCheck, Guid.CreateVersion7(), Other, SyncCodec.Encode(check));
+        using var trace = new TraceCapture();
+
+        await ApplyAsync(1, new IncomingRecord("k:x", 1, envelope));
+
+        Count("step_checks").Should().Be(0);
+        trace.Messages.Should().Contain(m => m.Contains("o conteúdo é de outro registro"));
+        LastSeq.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Remote_step_check_deletion_removes_the_row()
+    {
+        var goal = NewGoal();
+        var check = NewCheck(goal.Id);
+        await ApplyAsync(2, In(goal, 1), In(check, 2));
+        await StepChecks.SaveAsync(check with { Checked = false, UpdatedAt = T0.AddMinutes(1) });
+
+        await ApplyAsync(3, Deleted(check.Id, 3));
+
+        Count("step_checks").Should().Be(0);
+        QueueRow(check.Id).Should().BeNull();
+        Record(check.Id).Should().BeNull();
+        RowExists("goals", goal.Id).Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task Remote_goal_deletion_removes_step_checks()
+    {
+        var goal = NewGoal();
+        var other = NewGoal();
+        var synced = NewCheck(goal.Id);
+        var kept = NewCheck(other.Id);
+        await ApplyAsync(4, In(goal, 1), In(synced, 2), In(other, 3), In(kept, 4));
+        var queued = NewCheck(goal.Id);
+        await StepChecks.SaveAsync(queued);
+
+        var deleted = await ApplyAsync(9, Deleted(goal.Id, 9));
+
+        deleted.Should().Equal(goal.Id);
+        _db.Anchor.Query<string>("SELECT id FROM step_checks").Should().Equal(kept.Id.ToString("D"));
+        Count("sync_outbox").Should().Be(0);
+        Record(synced.Id).Should().BeNull();
+        Record(kept.Id).Should().NotBeNull();
+    }
+
+    [Fact]
+    public async Task Full_resync_removes_unconfirmed_step_checks()
+    {
+        var goal = NewGoal();
+        var check = NewCheck(goal.Id);
+        var gone = NewCheck(goal.Id);
+        await ApplyAsync(3, In(goal, 1), In(check, 2), In(gone, 3));
+        var queued = NewCheck(goal.Id);
+        await StepChecks.SaveAsync(queued);
+        await Store.BeginFullResyncAsync();
+        await ApplyAsync(2, In(goal, 1), In(check, 2));
+
+        await Store.FinishFullResyncAsync();
+
+        _db.Anchor.Query<string>("SELECT id FROM step_checks").Should().BeEquivalentTo(
+            [check.Id.ToString("D"), queued.Id.ToString("D")]);
+        Record(gone.Id).Should().BeNull();
+        QueueRow(queued.Id).Should().Be(new QueueLine("upsert", 0, "step_check"));
     }
 }

@@ -102,6 +102,39 @@ public class SyncStateRepositoryTests : IDisposable
     }
 
     [Fact]
+    public async Task Enable_queues_step_checks()
+    {
+        var goal = NewGoal(T0);
+        await Goals.AddAsync(goal);
+        var checks = new StepCheckRepository(_db.Factory);
+        var stepId = Guid.CreateVersion7();
+        var later = new DateOnly(2026, 11, 3);
+        var earlier = new DateOnly(2026, 11, 2);
+        var missingGoal = Guid.CreateVersion7();
+        var checkLater = new StepCheck
+        {
+            Id = StepCheckIds.For(goal.Id, stepId, later), GoalId = goal.Id, StepId = stepId, PeriodStart = later, Checked = false,
+            UpdatedAt = T0,
+        };
+        var checkEarlier = new StepCheck
+        {
+            Id = StepCheckIds.For(missingGoal, stepId, earlier), GoalId = missingGoal, StepId = stepId, PeriodStart = earlier,
+            Checked = true, UpdatedAt = T0,
+        };
+        await checks.SaveAsync(checkLater);
+        await checks.SaveAsync(checkEarlier);
+
+        await Sync.EnableAsync();
+
+        var queue = _db.Anchor.Query<(string Id, string Kind, string Op, long BaseSeq)>(
+            "SELECT record_id, kind, op, base_seq FROM sync_outbox ORDER BY position").ToList();
+        queue.Should().Equal(
+            (goal.Id.ToString("D"), "goal", "upsert", 0L),
+            (checkEarlier.Id.ToString("D"), "step_check", "upsert", 0L),
+            (checkLater.Id.ToString("D"), "step_check", "upsert", 0L));
+    }
+
+    [Fact]
     public async Task Enable_twice_changes_nothing()
     {
         await SeedAsync();

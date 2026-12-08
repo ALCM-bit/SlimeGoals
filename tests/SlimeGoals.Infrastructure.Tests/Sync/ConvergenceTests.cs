@@ -90,12 +90,13 @@ public sealed class ConvergenceTests : IDisposable
         return server.Records.Where(r => r.Blob is not null).Select(r => crypto.Open(r.RecordKey, r.Blob!)).ToList();
     }
 
-    /// <summary>O id da meta dona do conteúdo, venha ele de uma meta, de um registro ou de uma ligação. Tag não tem dona.</summary>
+    /// <summary>O id da meta dona do conteúdo, venha ele de uma meta, de um registro, de uma ligação ou de uma marca. Tag não tem dona.</summary>
     private static Guid OwnerGoal(SyncEnvelope envelope) => envelope.Kind switch
     {
         SyncRecordKind.Goal => envelope.RecordId,
         SyncRecordKind.Checkin => SyncCodec.DecodeCheckin(envelope.Payload).GoalId,
         SyncRecordKind.GoalTag => SyncCodec.DecodeGoalTag(envelope.Payload).GoalId,
+        SyncRecordKind.StepCheck => SyncCodec.DecodeStepCheck(envelope.Payload).GoalId,
         _ => Guid.Empty,
     };
 
@@ -1347,5 +1348,138 @@ public sealed class ConvergenceTests : IDisposable
         foreach (var device in _devices)
             (await device.ListLinks()).Should().BeEmpty($"{device.Name} não guarda ligação de meta excluída");
         ServerShouldHoldNothingOf(goal.Id);
+    }
+
+    // Etapas e marcas (Descricao_e_etapas_v1 §4.3)
+
+    /// <summary>Meta com descrição e duas etapas, criada em <paramref name="device"/> e já em todos os aparelhos.</summary>
+    private async Task<Goal> GoalWithStepsAsync(SimulatedDevice device)
+    {
+        var goal = await device.CreateGoal("Ler");
+        goal = await device.SetDetails(goal.Id, "Antes de começar, separe o livro.", "Separar o livro", "Ler um capítulo");
+        await ConvergeAsync();
+        return goal;
+    }
+
+    /// <summary>Marcas que ainda têm conteúdo no servidor.</summary>
+    private List<StepCheck> ServerStepChecks() =>
+        [.. LiveBlobs(_server).Where(e => e.Kind == SyncRecordKind.StepCheck).Select(e => SyncCodec.DecodeStepCheck(e.Payload))];
+
+    /// <summary>O id derivado faz as duas marcas da mesma etapa no mesmo período caírem no mesmo registro.</summary>
+    [Fact]
+    public async Task Same_step_checked_on_both_devices_is_one_record()
+    {
+        var a = await DeviceAsync();
+        var b = await DeviceAsync();
+        var goal = await GoalWithStepsAsync(a);
+        var step = goal.Steps[0].Id;
+
+        var fromA = await a.CheckStep(goal.Id, step);
+        Tick(Minute);
+        var fromB = await b.CheckStep(goal.Id, step);
+        await a.SyncAsync();
+        await b.SyncAsync();
+
+        await ConvergeAsync();
+        fromB.Id.Should().Be(fromA.Id);
+        ServerStepChecks().Should().ContainSingle().Which.Should().Be(fromB);
+        foreach (var device in _devices)
+            (await device.StepCheckOf(fromA.Id)).Should().Be(fromB, $"{device.Name} fica com a marca mais nova");
+    }
+
+    /// <summary>Review Focus 1: marcar num aparelho e desmarcar no outro, os dois sem rede. Vence a ação mais recente.</summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task Check_then_uncheck_on_other_device_converges_to_latest(bool checkIsLatest, bool latestSyncsFirst)
+    {
+        var phone = await DeviceAsync();
+        var desktop = await DeviceAsync();
+        var goal = await GoalWithStepsAsync(phone);
+        var step = goal.Steps[1].Id;
+        await desktop.CheckStep(goal.Id, step);
+        await ConvergeAsync();
+
+        // Cada aparelho data a própria ação com o próprio relógio.
+        var (first, second) = checkIsLatest ? (desktop, phone) : (phone, desktop);
+        var older = await first.CheckStep(goal.Id, step, done: !checkIsLatest);
+        Tick(Minute);
+        var latest = await second.CheckStep(goal.Id, step, done: checkIsLatest);
+        latest.UpdatedAt.Should().BeAfter(older.UpdatedAt);
+        await (latestSyncsFirst ? second : first).SyncAsync();
+        await (latestSyncsFirst ? first : second).SyncAsync();
+
+        await ConvergeAsync();
+        foreach (var device in _devices)
+            (await device.StepCheckOf(latest.Id))!.Checked.Should().Be(checkIsLatest, $"{device.Name} mostra a ação mais recente");
+    }
+
+    /// <summary>A meta e a marca são registros diferentes: editar a meta num aparelho não desfaz a marca do outro.</summary>
+    [Fact]
+    public async Task Goal_edit_on_A_and_step_check_on_B_both_survive()
+    {
+        var a = await DeviceAsync();
+        var b = await DeviceAsync();
+        var goal = await GoalWithStepsAsync(a);
+
+        await a.EditGoal(goal.Id, "Ler mais");
+        Tick(Minute);
+        var check = await b.CheckStep(goal.Id, goal.Steps[0].Id);
+        await b.SyncAsync();
+        await a.SyncAsync();
+
+        await ConvergeAsync();
+        foreach (var device in _devices)
+        {
+            var stored = await device.GoalOf(goal.Id);
+            stored.Title.Should().Be("Ler mais", $"{device.Name} recebe a edição");
+            stored.Steps.Should().Equal(goal.Steps, $"{device.Name} mantém as etapas");
+            (await device.StepCheckOf(check.Id)).Should().Be(check, $"{device.Name} mantém a marca");
+        }
+    }
+
+    /// <summary>
+    /// Review Focus 2: um aparelho na 0.18 (formato 4) edita o título de uma meta com etapas, e a edição dele vence. Quem tem
+    /// as etapas as mantém e reenvia a meta completa; um aparelho novo recebe as etapas.
+    /// </summary>
+    [Fact]
+    public async Task Old_device_goal_edit_keeps_steps_everywhere()
+    {
+        var b = await DeviceAsync();
+        var goal = await GoalWithStepsAsync(b);
+
+        var oldDevice = DeviceId(99);
+        var edited = goal with { Title = "Ler no aparelho antigo", UpdatedAt = goal.UpdatedAt.AddMinutes(5) };
+        await PushAsOldDeviceAsync(oldDevice, edited);
+        Tick(Minute);
+        await b.SyncAsync();
+        await DeviceAsync();
+
+        await ConvergeAsync();
+        foreach (var device in _devices)
+        {
+            var stored = await device.GoalOf(goal.Id);
+            stored.Title.Should().Be("Ler no aparelho antigo", $"{device.Name} aplica a edição do aparelho antigo");
+            stored.Description.Should().Be(goal.Description, $"{device.Name} mantém a descrição");
+            stored.Steps.Should().Equal(goal.Steps, $"{device.Name} mantém as etapas");
+            stored.UpdatedAt.Should().Be(edited.UpdatedAt.AddMilliseconds(1));
+        }
+        var onServer = LiveBlobs(_server).Single(e => e.RecordId == goal.Id);
+        onServer.Version.Should().Be(SyncCodec.FormatVersion);
+        onServer.DeviceId.Should().Be(b.Id, "quem manteve as etapas reenviou a meta completa");
+        SyncCodec.DecodeGoal(onServer.Payload, onServer.Version).Steps.Should().Equal(goal.Steps);
+    }
+
+    /// <summary>O envio de um aparelho antigo: meta no formato 4, sem descrição e sem etapas, sobre a versão atual do servidor.</summary>
+    private async Task PushAsOldDeviceAsync(Guid deviceId, Goal goal)
+    {
+        var crypto = new PlainSyncCrypto();
+        var key = crypto.RecordKey(goal.Id);
+        var baseSeq = _server.Records.Single(r => r.RecordKey == key).Seq;
+        var envelope = new SyncEnvelope(4, SyncRecordKind.Goal, goal.Id, deviceId, LegacyPayload.Encode(goal, 4));
+        var result = await _server.PushAsync([new PushItem(key, baseSeq, crypto.Seal(envelope))]);
+        result.Accepted.Should().ContainSingle();
     }
 }

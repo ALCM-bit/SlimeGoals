@@ -222,6 +222,39 @@ public class SyncLocalStoreOutboxTests : IDisposable
     }
 
     [Fact]
+    public async Task Outbox_builds_step_check_item()
+    {
+        var goalId = Guid.CreateVersion7();
+        var stepId = Guid.CreateVersion7();
+        var period = new DateOnly(2026, 11, 2);
+        var check = new StepCheck
+        {
+            Id = StepCheckIds.For(goalId, stepId, period), GoalId = goalId, StepId = stepId, PeriodStart = period, Checked = true,
+            UpdatedAt = T0,
+        };
+        await new StepCheckRepository(_db.Factory).SaveAsync(check);
+
+        var item = (await Store.ReadOutboxAsync(10)).Should().ContainSingle().Subject;
+
+        (item.RecordId, item.Kind, item.IsDelete).Should().Be((check.Id, SyncRecordKind.StepCheck, false));
+        SyncCodec.DecodeStepCheck(item.Payload!).Should().Be(check);
+    }
+
+    [Fact]
+    public async Task Goal_item_carries_description_and_steps()
+    {
+        var steps = new List<GoalStep> { new(Guid.CreateVersion7(), "Encher a garrafa"), new(Guid.CreateVersion7(), "Beber") };
+        var goal = NewGoal() with { Description = "Antes de começar", Steps = steps };
+        await Goals.AddAsync(goal);
+
+        var item = (await Store.ReadOutboxAsync(10)).Should().ContainSingle().Subject;
+
+        var sent = SyncCodec.DecodeGoal(item.Payload!, SyncCodec.FormatVersion);
+        sent.Description.Should().Be("Antes de começar");
+        sent.Steps.Should().Equal(steps);
+    }
+
+    [Fact]
     public async Task Confirm_maps_new_kinds()
     {
         var tagId = Guid.CreateVersion7();

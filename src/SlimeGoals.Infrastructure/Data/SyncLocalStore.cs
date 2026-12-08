@@ -66,6 +66,8 @@ public sealed class SyncLocalStore(SqliteConnectionFactory db) : ISyncLocalStore
                 r => SyncCodec.Encode(r.ToDomain()), row.RecordId, ct),
             SyncRecordKind.GoalTag => await PayloadAsync<GoalTagRow>(c, TagRows.LinkColumns, "goal_tags",
                 r => SyncCodec.Encode(r.ToDomain()), row.RecordId, ct),
+            SyncRecordKind.StepCheck => await PayloadAsync<StepCheckRow>(c, StepCheckRows.Columns, "step_checks",
+                r => SyncCodec.Encode(r.ToDomain()), row.RecordId, ct),
             _ => throw new UnreachableException($"Tipo de registro sem leitura na fila: {kind}."),
         };
 

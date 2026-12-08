@@ -3,12 +3,15 @@ using SlimeGoals.Core.Sync;
 
 namespace SlimeGoals.Infrastructure.Tests.Sync;
 
-/// <summary>O conteúdo de uma meta como um aparelho antigo o mandaria: do formato 1 ao 3, a cor vai pelo nome.</summary>
+/// <summary>
+/// O conteúdo de uma meta como um aparelho antigo o mandaria: do formato 1 ao 3, a cor vai pelo nome; do 1 ao 4, sem
+/// descrição e sem etapas.
+/// </summary>
 internal static class LegacyPayload
 {
     public static string Encode(Goal goal, int version)
     {
-        var json = SyncCodec.Encode(goal);
+        var json = SyncCodec.Encode(SyncCodec.CarriesGoalDetails(version) ? goal : goal with { Description = null, Steps = [] });
         return version >= 4 ? json : json.Replace($"\"color\":\"{goal.Color}\"", $"\"color\":\"{NameOf(goal.Color)}\"");
     }
 

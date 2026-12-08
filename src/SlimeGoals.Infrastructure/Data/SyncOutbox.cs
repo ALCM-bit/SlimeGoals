@@ -51,6 +51,16 @@ internal static class SyncOutbox
             """ + ReplaceOnConflict, new { Id = SqlText.Id(recordId), Kind = kind }, tx, cancellationToken: ct));
 
     /// <summary>
+    /// Põe o registro na fila como upsert com a base <paramref name="baseSeq"/>, substituindo a entrada que houver. Só para
+    /// quem aplica o que chega do servidor, com a sincronização ligada.
+    /// </summary>
+    public static Task EnqueueUpsertAsync(SqliteConnection c, IDbTransaction tx, Guid recordId, string kind, long baseSeq,
+        CancellationToken ct) =>
+        c.ExecuteAsync(new CommandDefinition(
+            "INSERT INTO sync_outbox (record_id, kind, op, base_seq) VALUES (@Id, @Kind, 'upsert', @Seq)" + ReplaceOnConflict,
+            new { Id = SqlText.Id(recordId), Kind = kind, Seq = baseSeq }, tx, cancellationToken: ct));
+
+    /// <summary>
     /// Leva a exclusão de um registro para a fila. O que o servidor já conhece vira exclusão com a base dele. O que não está
     /// no mapa mas já ganhou chave (envio no ar ou aceite perdido) pode ter chegado ao servidor: vira exclusão com base 0,
     /// senão o <c>pull</c> o traz de volta. Só o que nunca ganhou chave sai da fila. Sem efeito com a sincronização desligada.
