@@ -114,6 +114,9 @@
   <!-- Lucide bell-off: o sino do Hoje com os lembretes pausados -->
   <StreamGeometry x:Key="IconBellOff">M 10.268 21 A 2 2 0 0 0 13.732 21 M 17 17 L 4 17 A 1 1 0 0 1 3.26 15.327 C 4.59 13.956 6 12.499 6 8 A 6 6 0 0 1 6.258 6.258 M 2 2 L 22 22 M 8.668 3.01 A 6 6 0 0 1 18 8 C 18 10.687 18.77 12.653 19.707 14.05</StreamGeometry>
   <StreamGeometry x:Key="IconEllipsis">M 5 12 L 5.01 12 M 12 12 L 12.01 12 M 19 12 L 19.01 12</StreamGeometry>
+  <!-- Lucide list-todo e file-text: o indicador de etapas e o de descrição no cartão do Hoje -->
+  <StreamGeometry x:Key="IconChecklist">M 4 5 H 8 A 1 1 0 0 1 9 6 V 10 A 1 1 0 0 1 8 11 H 4 A 1 1 0 0 1 3 10 V 6 A 1 1 0 0 1 4 5 Z M 3 17 L 5 19 L 9 15 M 13 6 H 21 M 13 12 H 21 M 13 18 H 21</StreamGeometry>
+  <StreamGeometry x:Key="IconNote">M 15 2 H 6 A 2 2 0 0 0 4 4 V 20 A 2 2 0 0 0 6 22 H 18 A 2 2 0 0 0 20 20 V 7 Z M 14 2 V 6 A 2 2 0 0 0 16 8 H 20 M 10 9 H 8 M 16 13 H 8 M 16 17 H 8</StreamGeometry>
   <!-- Ícones da navegação inferior (Lucide, ISC: sun, list-checks, clock, chart-column, sliders-horizontal).
        A chave é "Icon" + PageViewModel.IconKey; resolvidos pelo NavIconConverter. -->
   <StreamGeometry x:Key="IconNavToday">M 12 8 A 4 4 0 1 0 12 16 A 4 4 0 1 0 12 8 Z M 12 2 V 4 M 12 20 V 22 M 4.93 4.93 L 6.34 6.34 M 17.66 17.66 L 19.07 19.07 M 2 12 H 4 M 20 12 H 22 M 6.34 17.66 L 4.93 19.07 M 19.07 4.93 L 17.66 6.34</StreamGeometry>

@@ -5,8 +5,9 @@
              xmlns:services="using:SlimeGoals.Core.Services"
              x:Class="SlimeGoals.App.Views.TodayGoalPanels"
              x:DataType="vm:TodayGoalViewModel">
-  <!-- Painéis da meta de hoje: trechos (spec §7.2), lançar valor e cronômetro parado. Usado pelo cartão e pela linha. -->
-  <StackPanel Spacing="12">
+  <!-- Painéis da meta de hoje: trechos (spec §7.2), lançar valor e cronômetro parado. Usado pelo cartão e pela linha.
+       O toque aqui dentro não abre os detalhes da meta (classe card-panels, TodayCardTap), e o cursor não vira a mão -->
+  <StackPanel Classes="card-panels" Spacing="12" Cursor="Arrow">
     <!-- Trechos de hoje (spec §7.2): recolhível, fechado por padrão; o editor abre no lugar da linha -->
     <StackPanel Spacing="6" IsVisible="{Binding HasChunks}">
       <Button Classes="ghost chunks-toggle" AutomationProperties.Name="Trechos de hoje"

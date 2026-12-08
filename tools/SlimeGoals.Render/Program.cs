@@ -18,9 +18,9 @@ using SlimeGoals.Sync;
 using ScrollViewer = Avalonia.Controls.ScrollViewer;
 using Window = Avalonia.Controls.Window;
 
-if (args.Length < 1 || args.Length > 2 || (args.Length == 2 && args[1] is not ("phone" or "desktop" or "all" or "mascot" or "narrow" or "time" or "account" or "mini" or "sync-warning" or "today-filter" or "wide" or "seed" or "sidebar" or "loading")))
+if (args.Length < 1 || args.Length > 2 || (args.Length == 2 && args[1] is not ("phone" or "desktop" or "all" or "mascot" or "narrow" or "time" or "account" or "mini" or "sync-warning" or "today-filter" or "today-details" or "wide" or "seed" or "sidebar" or "loading")))
 {
-    Console.Error.WriteLine("Uso: dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|wide|sidebar|loading]");
+    Console.Error.WriteLine("Uso: dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|today-details|wide|sidebar|loading]");
     Console.Error.WriteLine("     dotnet run --project tools/SlimeGoals.Render -- <XDG_DATA_HOME de desenvolvimento> seed");
     return 1;
 }
@@ -119,6 +119,14 @@ if (which is "all" or "today-filter")
     RenderTodayTags(1100, 720);
     RenderTodayEmpty(360, 900);
     RenderTodayEmpty(1100, 720);
+}
+// Os detalhes da meta (spec Descricao_e_etapas_v1 §4.7) vêm no all e, sozinhos, no today-details
+if (which is "all" or "today-details")
+{
+    RenderTodayDetails(320, 700);
+    RenderTodayDetails(360, 800);
+    RenderTodayDetails(412, 915);
+    RenderTodayDetails(1100, 720);
 }
 if (which == "sync-warning")
 {
@@ -664,6 +672,50 @@ void RenderTodayTags(int width, int height)
         frame.Save(stream);
 #pragma warning restore CS0618
         Console.WriteLine(Path.Combine(outDir, name));
+    }
+}
+
+// Os detalhes da "Aula de inglês": o cartão com o indicador (today-details-card); a folha no celular e a janela no
+// desktop, com a primeira etapa marcada (today-details) e com as três (today-details-done: "Todas as etapas feitas" e o
+// botão principal em destaque). Depois desmarca as duas que marcou, para a amostra seguir igual nas outras telas.
+void RenderTodayDetails(int width, int height)
+{
+    var shell = sample.CreateShell(width < 720);
+    var window = new Window { Width = width, Height = height, Content = new ShellView { DataContext = shell } };
+    window.Show();
+    var today = shell.Pages.OfType<TodayPageViewModel>().Single();
+    shell.CurrentPage = today;
+    Pump();
+    // Antes, o cartão (ou a linha) da meta rolado até a vista, com o indicador "1 de 3 etapas" (spec §4.6)
+    var english = today.Goals.Single(g => g.HasSteps);
+    window.GetVisualDescendants().OfType<Border>()
+        .Single(b => (b.Classes.Contains("today") || b.Classes.Contains("today-row")) && b.DataContext == english).BringIntoView();
+    Pump();
+    Capture($"today-details-card-{width}.png");
+    today.OpenDetailsCommand.Execute(english);
+    Pump();
+    Capture($"today-details-{width}.png");
+    var details = today.Details!;
+    foreach (var step in details.Steps.Where(s => !s.IsChecked).ToList())
+        details.ToggleStepCommand.ExecuteAsync(step).GetAwaiter().GetResult();
+    Pump();
+    Capture($"today-details-done-{width}.png");
+    var goalId = today.Details!.Card.Goal.Id;
+    foreach (var step in today.Details.Steps.Skip(1))
+        sample.StepChecks.SetAsync(goalId, step.Id, false).GetAwaiter().GetResult();
+    window.Close();
+
+    void Capture(string name)
+    {
+        var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Sem quadro para capturar.");
+        var path = Path.Combine(outDir, name);
+        using (var stream = File.Create(path))
+        {
+#pragma warning disable CS0618 // a sobrecarga nova exige opções de codificação que não importam aqui
+            frame.Save(stream);
+#pragma warning restore CS0618
+        }
+        Console.WriteLine(path);
     }
 }
 

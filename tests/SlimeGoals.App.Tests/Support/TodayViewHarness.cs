@@ -37,6 +37,8 @@ public sealed class TodayHarnessContext
         Pause = new ReminderPause(new InMemorySettingsRepository(), Time, Changes);
         GoalService = new GoalService(Goals, Checkins, Timers, Time, tags: Tags);
         CheckinService = new CheckinService(Goals, Checkins, Time);
+        StepChecks = new InMemoryStepCheckRepository();
+        StepCheckService = new StepCheckService(Goals, StepChecks, Time, Changes);
     }
 
     public FakeTimeProvider Time { get; }
@@ -48,6 +50,8 @@ public sealed class TodayHarnessContext
     public ReminderPause Pause { get; }
     public GoalService GoalService { get; }
     public CheckinService CheckinService { get; }
+    public InMemoryStepCheckRepository StepChecks { get; }
+    public StepCheckService StepCheckService { get; }
 
     internal TodayPageViewModel NewPage(ISyncAccount? account = null) => new(
         new ProgressService(Goals, Checkins, Timers, Time), CheckinService,
@@ -55,7 +59,7 @@ public sealed class TodayHarnessContext
         new ReminderService(Goals, Checkins, Timers, new InMemoryReminderLogRepository(), new FakeNotificationService(),
             new ReminderFormatter(), Time, Pause),
         Changes, Pause, new ReportService(Goals, Checkins, new InMemoryReminderLogRepository(), Time),
-        PlatformCapabilities.Android, account: account, tags: new TagService(Tags, Goals, Time));
+        PlatformCapabilities.Android, account: account, tags: new TagService(Tags, Goals, Time), steps: StepCheckService);
 }
 
 /// <summary>
