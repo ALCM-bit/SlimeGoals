@@ -85,8 +85,7 @@ Hoje o cartão da meta só mostra título, tags e progresso, e não há lugar pa
 
 ### 4.4 SQLite (migração `012_steps.sql`)
 
-- `goals` ganha `description TEXT` (nulo).
-- Etapas: *Decisão minha*, uma tabela `goal_steps (id TEXT PK, goal_id TEXT NOT NULL, position INTEGER NOT NULL, text TEXT NOT NULL)`, regravada por inteiro a cada gravação da meta, na mesma transação. `GoalDeletion` apaga as etapas junto com a meta.
+- `goals` ganha `description TEXT` (nulo) e `steps TEXT NOT NULL DEFAULT '[]'`, a lista de etapas em JSON (`[{"id":"…","text":"…"}]`, na ordem). *Decisão minha, revista no plano:* uma coluna da própria meta, e não uma tabela à parte, porque as etapas são lidas, gravadas e enviadas sempre junto com a meta. A meta continua sendo gravada e lida por `GoalRow`, e a fila monta o conteúdo dela sem consulta extra.
 - `step_checks (id TEXT PK, goal_id TEXT NOT NULL, step_id TEXT NOT NULL, period_start TEXT NOT NULL, checked INTEGER NOT NULL, updated_at TEXT NOT NULL, UNIQUE (goal_id, step_id, period_start))`, sem chave estrangeira (§4.3.7). Índice por `(goal_id, period_start)`, para a leitura do período atual.
 - `sync_outbox.kind` e `sync_records.kind` passam a aceitar `'step_check'`. Como na migração 010, as duas tabelas são recriadas, copiando os dados.
 
