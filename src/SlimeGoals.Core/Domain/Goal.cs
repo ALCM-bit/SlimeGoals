@@ -31,4 +31,10 @@ public sealed record Goal
 
     /// <summary>Nomes visíveis das tags, em ordem ordinal. Só leitura: a gravação passa por <see cref="TagChanges"/>.</summary>
     public IReadOnlyList<string> Tags { get; init; } = [];
+
+    /// <summary>Texto livre opcional (até 2000 caracteres, quebras de linha como <c>\n</c>); nulo quando não há.</summary>
+    public string? Description { get; init; }
+
+    /// <summary>Etapas na ordem em que o usuário as definiu.</summary>
+    public IReadOnlyList<GoalStep> Steps { get; init; } = [];
 }

@@ -116,4 +116,34 @@ public class GoalValidatorTests
     public void All_errors_are_reported_together() =>
         GoalValidator.Validate(Valid() with { Title = "", ActiveDays = WeekDays.None })
             .Select(e => e.Field).Should().BeEquivalentTo([nameof(GoalDraft.Title), nameof(GoalDraft.ActiveDays)]);
+
+    [Fact]
+    public void Description_over_2000_is_error()
+    {
+        GoalValidator.Validate(Valid() with { Description = new string('a', 2000) }).Should().BeEmpty();
+        ShouldHaveSingleError(Valid() with { Description = new string('a', 2001) },
+            nameof(GoalDraft.Description), "A descrição deve ter até 2000 caracteres.");
+    }
+
+    [Fact]
+    public void Empty_step_is_error_on_its_index() =>
+        ShouldHaveSingleError(Valid() with { Steps = [new(Guid.NewGuid(), "Ok"), new(Guid.NewGuid(), "")] },
+            "Steps[1]", "A etapa não pode ficar vazia.");
+
+    [Fact]
+    public void Step_over_120_is_error()
+    {
+        GoalValidator.Validate(Valid() with { Steps = [new(Guid.NewGuid(), new string('a', 120))] }).Should().BeEmpty();
+        ShouldHaveSingleError(Valid() with { Steps = [new(Guid.NewGuid(), new string('a', 121))] },
+            "Steps[0]", "A etapa deve ter até 120 caracteres.");
+    }
+
+    [Fact]
+    public void More_than_20_steps_is_error()
+    {
+        GoalStep Step(int i) => new(Guid.NewGuid(), "Etapa " + i);
+        GoalValidator.Validate(Valid() with { Steps = Enumerable.Range(0, 20).Select(Step).ToList() }).Should().BeEmpty();
+        ShouldHaveSingleError(Valid() with { Steps = Enumerable.Range(0, 21).Select(Step).ToList() },
+            nameof(GoalDraft.Steps), "Até 20 etapas por meta.");
+    }
 }

@@ -137,6 +137,7 @@ public sealed class GoalService(IGoalRepository goals, ICheckinRepository checki
     /// <summary>
     /// O banco guarda horários como HH:mm: descarta segundos. Unidade só existe na quantidade;
     /// conclusão tem sempre alvo 1 (spec §5.2).
+    /// Descrição: quebras viram <c>\n</c> e as pontas saem (o que sobra vazio vira <c>""</c>, que limpa); etapas perdem os espaços das pontas.
     /// </summary>
     private static GoalDraft Normalize(GoalDraft draft) => draft with
     {
@@ -144,6 +145,8 @@ public sealed class GoalService(IGoalRepository goals, ICheckinRepository checki
         ActiveUntil = new TimeOnly(draft.ActiveUntil.Hour, draft.ActiveUntil.Minute),
         Target = draft.Measure == Measure.Completion ? 1 : draft.Target,
         Unit = draft.Measure == Measure.Quantity ? draft.Unit?.Trim() : null,
+        Description = draft.Description?.Replace("\r\n", "\n").Replace('\r', '\n').Trim(),
+        Steps = draft.Steps?.Select(s => s with { Text = s.Text.Trim() }).ToList(),
     };
 
     /// <summary>
@@ -248,5 +251,7 @@ public sealed class GoalService(IGoalRepository goals, ICheckinRepository checki
         ActiveDays = draft.ActiveDays,
         StartDate = draft.StartDate,
         EndDate = draft.EndDate,
+        Description = draft.Description is null ? goal.Description : (draft.Description.Length == 0 ? null : draft.Description),
+        Steps = draft.Steps ?? goal.Steps,
     };
 }
