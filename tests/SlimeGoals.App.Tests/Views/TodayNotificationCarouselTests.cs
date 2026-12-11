@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Presenters;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -90,6 +91,7 @@ public sealed class TodayNotificationCarouselTests
         page.HasNextNotification.Should().BeTrue();
         var card = Card(view);
         card.IsEffectivelyVisible.Should().BeTrue();
+        card.Focusable.Should().BeFalse("sem posições para passar, o Tab não para no cartão");
         card.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Should().BeEmpty();
         VisibleTexts(card).Should().NotContain(t => t.EndsWith(" de 1", StringComparison.Ordinal));
         return true;
@@ -287,6 +289,7 @@ public sealed class TodayNotificationCarouselTests
 
         var card = Card(view);
         VisibleTexts(card).Should().Contain("Lembretes pausados");
+        card.Focusable.Should().BeFalse();
         card.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).Select(b => b.Content as string)
             .Should().Equal("Retomar");
         VisibleTexts(card).Should().NotContain(t => t.EndsWith(" de 3", StringComparison.Ordinal));
@@ -332,8 +335,8 @@ public sealed class TodayNotificationCarouselTests
         var counter = card.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == text && t.IsEffectivelyVisible && Shown(t, card));
         var label = card.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Text == "Próxima notificação");
         // Na linha do rótulo, à direita dele, com a mesma fonte.
-        var counterRect = RectIn(counter, card);
-        var labelRect = RectIn(label, card);
+        var counterRect = TextRectIn(counter, card);
+        var labelRect = TextRectIn(label, card);
         counterRect.Center.Y.Should().BeApproximately(labelRect.Center.Y, 0.5);
         counterRect.Left.Should().BeGreaterThanOrEqualTo(labelRect.Right);
         (counter.FontSize, counter.FontWeight).Should().Be((label.FontSize, label.FontWeight));
@@ -383,6 +386,16 @@ public sealed class TodayNotificationCarouselTests
             Dispatcher.UIThread.RunJobs();
             window.UpdateLayout();
         }
+    }
+
+    // Onde o texto está de verdade: esticado numa linha mais alta, o TextBlock ocupa a altura toda e escreve no alto.
+    private static Rect TextRectIn(TextBlock text, Visual relativeTo)
+    {
+        var rect = RectIn(text, relativeTo);
+        var height = text.TextLayout.Height;
+        return text.VerticalAlignment == VerticalAlignment.Center
+            ? new Rect(rect.X, rect.Center.Y - height / 2, rect.Width, height)
+            : rect.WithHeight(height);
     }
 
     private static Rect RectIn(Visual control, Visual relativeTo) =>

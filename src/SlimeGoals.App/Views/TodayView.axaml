@@ -529,6 +529,7 @@
     </Style>
     <Style Selector="Panel.next-notification-position TextBlock">
       <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
       <Setter Property="FontSize" Value="12" />
       <Setter Property="Foreground" Value="{DynamicResource Muted}" />
       <Setter Property="FontFeatures" Value="+tnum" />
@@ -885,7 +886,7 @@
                Com mais de uma meta com lembrete, é um carrossel (spec Carrossel_de_notificacoes_v1 §4): ‹ e › nas bordas,
                "1 de N" na linha do rótulo, ← e → com o foco no cartão e o deslizar do dedo (code-behind) -->
           <Border x:Name="NotificationCard" Classes="next-notification" Classes.shown="{Binding ShowNotificationCard}"
-                  Classes.skeleton="{Binding IsSkeleton}" Classes.many="{Binding HasManyNotifications}" Focusable="True"
+                  Classes.skeleton="{Binding IsSkeleton}" Classes.many="{Binding HasManyNotifications}" Focusable="{Binding HasManyNotifications}"
                   AutomationProperties.Name="Próxima notificação" KeyDown="OnNotificationCardKeyDown"
                   SwipeGesture="OnNotificationCardSwipe">
             <Border.GestureRecognizers>

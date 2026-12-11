@@ -1319,6 +1319,36 @@ public class TodayPageViewModelTests
         page.NextNotificationTitle.Should().Be(page.Notifications[0].Title);
     }
 
+    // Como os agendadores: o SyncAsync dispara o devido e o aviso de mudança recarrega a página.
+    [Fact]
+    public async Task Goal_that_fires_goes_to_the_end_of_the_carousel()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        _time.Advance(TimeSpan.FromMinutes(90)); // 08:30: o de Água (08:00, de hora em hora) é devido
+        var scheduler = new ReminderService(_goals, _checkins, _timers, _log, _notifications, new ReminderFormatter(), _time, Pause);
+
+        await scheduler.SyncAsync();
+        await page.LoadCommand.ExecuteAsync(null);
+
+        (page.NotificationPositionText, page.NextNotificationTitle).Should().Be(("1 de 3", "Leitura"));
+        page.Notifications.Select(n => n.Title).Should().BeEquivalentTo("Água", "Leitura", "Corrida");
+    }
+
+    // A meta do meio dispara com o cartão nela, entre duas recargas: só o tique de 30 s.
+    [Fact]
+    public async Task Shown_middle_goal_that_fires_returns_to_the_front()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        page.ShowNextNotificationCommand.Execute(null);
+        page.NextNotificationTitle.Should().Be("Leitura");
+
+        _time.Advance(TimeSpan.FromMinutes(150)); // 09:30
+
+        (page.NextNotificationTitle, page.HasManyNotifications, page.NotificationPositionText).Should().Be(("Corrida", false, null));
+    }
+
     [Fact]
     public async Task Shown_goal_stays_when_the_order_changes()
     {

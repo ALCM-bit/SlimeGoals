@@ -42,7 +42,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
     /// <summary>A meta da posição mostrada no carrossel; nulo é a primeira (a mais próxima).</summary>
     private Guid? _shownNotificationGoal;
     /// <summary>A lista ordenada que o cartão mostra agora; as setas andam nela, não numa lista refeita no clique.</summary>
-    private IReadOnlyList<UpcomingReminder> _shownList = [];
+    private List<UpcomingReminder> _shownList = [];
     private SynchronizationContext? _ui;
     private ActiveTimer? _activeTimer;
     private ActiveTimer? _offscreenTimer;
@@ -1289,7 +1289,7 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         var list = _shownList;
         if (list.Count > 0)
         {
-            var current = _shownNotificationGoal is { } shown ? list.ToList().FindIndex(u => u.Goal.Id == shown) : 0;
+            var current = _shownNotificationGoal is { } shown ? list.FindIndex(u => u.Goal.Id == shown) : 0;
             var target = Math.Clamp(Math.Max(current, 0) + step, 0, list.Count - 1);
             _shownNotificationGoal = target == 0 ? null : list[target].Goal.Id;
         }
