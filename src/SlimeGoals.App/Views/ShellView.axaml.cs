@@ -14,8 +14,14 @@ public partial class ShellView : UserControl
     /// <summary>Abaixo desta largura o shell usa o layout estreito (classe <c>compact</c>, estilos em Controls.axaml).</summary>
     public const double CompactBreakpoint = 720;
 
-    public ShellView()
+    private readonly bool _hasSystemBack;
+
+    public ShellView() : this(Application.Current?.ApplicationLifetime is IActivityApplicationLifetime) { }
+
+    /// <param name="hasSystemBack">O sistema tem o botão ou gesto Voltar (Android), que chega como pedido de voltar.</param>
+    public ShellView(bool hasSystemBack)
     {
+        _hasSystemBack = hasSystemBack;
         InitializeComponent();
         SizeChanged += (_, e) =>
         {
@@ -43,7 +49,7 @@ public partial class ShellView : UserControl
         if (_topLevel is Window window)
             window.Activated += OnAppResumed;
         // Só no Android: no desktop Alt+Left / botão Voltar do mouse descartariam o formulário em edição.
-        if (_topLevel is not null && Application.Current?.ApplicationLifetime is IActivityApplicationLifetime)
+        if (_topLevel is not null && _hasSystemBack)
         {
             _topLevel.BackRequested += OnBackRequested;
             _backSubscribed = true;
@@ -118,8 +124,13 @@ public partial class ShellView : UserControl
 
     private void OnTopLevelKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Escape && !e.Handled)
-            e.Handled = _shell?.CloseDetails() == true;
+        if (e.Key != Key.Escape || e.Handled)
+            return;
+        // No Android, o Avalonia entrega a tecla Voltar como Esc e, em seguida, o pedido de voltar. Se ela já fechasse os
+        // detalhes, o pedido não acharia nada aberto e o sistema tiraria o app da tela. O Esc de um teclado segue valendo.
+        if (_hasSystemBack && e.PhysicalKey != PhysicalKey.Escape)
+            return;
+        e.Handled = _shell?.CloseDetails() == true;
     }
 
     private void OnAppResumed(object? sender, EventArgs e) => (DataContext as ShellViewModel)?.Resume();
