@@ -204,6 +204,6 @@ Desktop, com `XDG_DATA_HOME=/tmp/slimegoals-dev/data XDG_CONFIG_HOME=/tmp/slimeg
 
 Emulador (`adb -s emulator-5554`, sempre com o alvo):
 
-- [ ] A folha abre pelo cartão; o "voltar" do Android a fecha.
-- [ ] Uma meta com 20 etapas rola dentro da folha (crie a meta e adicione as 20 etapas na página da meta, no próprio emulador).
+- [x] A folha abre pelo cartão; o "voltar" do Android a fecha (11/12/2026, API 36). Com a tecla Voltar, a 0.19.0 fechava a folha e saía do app, porque o Avalonia a entrega também como Esc; corrigido depois. O gesto já funcionava.
+- [x] Uma meta com 20 etapas rola dentro da folha (crie a meta e adicione as 20 etapas na página da meta, no próprio emulador) (11/12/2026).
 - [ ] Marcar uma etapa no emulador e ver a marca chegar ao desktop pela sincronização (os dois precisam entrar na conta do servidor de desenvolvimento; ver `docs/servidor.md`).
