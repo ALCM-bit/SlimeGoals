@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using SlimeGoals.App.Tests.Support;
@@ -185,6 +186,56 @@ public sealed class TodayCardTapTests
         page.Details.Should().BeNull();
         return true;
     }, TestContext.Current.CancellationToken);
+
+    /// <summary>
+    /// No Android, o Avalonia entrega a tecla Voltar (a dos 3 botões) como Esc e, logo depois, o pedido de voltar. Só o
+    /// pedido pode fechar os detalhes: se o Esc fechasse antes, o pedido não acharia nada aberto e o app sairia da tela.
+    /// </summary>
+    [Theory]
+    [InlineData(PhysicalKey.None)]
+    [InlineData(PhysicalKey.BrowserBack)]
+    public Task Android_back_key_closes_the_details_without_leaving_the_app(PhysicalKey key) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, page) = await ShowDetailsOnAndroid();
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, key, null);
+        Back(window).Should().BeTrue("o app trata o voltar enquanto os detalhes estão abertos");
+        page.Details.Should().BeNull();
+
+        Back(window).Should().BeFalse("em Hoje, sem nada aberto, o sistema leva o app ao segundo plano");
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Fact]
+    public Task Escape_of_a_keyboard_closes_the_details_on_android() => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        var (window, page) = await ShowDetailsOnAndroid();
+
+        window.KeyPress(Key.Escape, RawInputModifiers.None, PhysicalKey.Escape, null);
+        Settle(window);
+        page.Details.Should().BeNull();
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    /// <summary>Os detalhes abertos num shell como o do Android, com o pedido de voltar do sistema.</summary>
+    private static async Task<(Window Window, TodayPageViewModel Page)> ShowDetailsOnAndroid()
+    {
+        var (window, _, page) = await ShowWithSteps(360);
+        window.Content = new ShellView(hasSystemBack: true) { DataContext = ((ShellView)window.Content!).DataContext };
+        Settle(window);
+        page.OpenDetailsCommand.Execute(page.Goals.Single());
+        Settle(window);
+        page.Details.Should().NotBeNull();
+        return (window, page);
+    }
+
+    private static bool Back(Window window)
+    {
+        var back = new RoutedEventArgs(TopLevel.BackRequestedEvent);
+        window.RaiseEvent(back);
+        Settle(window);
+        return back.Handled;
+    }
 
     private static Task<(Window Window, TodayView View, TodayPageViewModel Page)> ShowWithSteps(double width) =>
         TodayViewHarness.Show(width, async c =>
