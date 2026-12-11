@@ -134,6 +134,7 @@ if (which is "all" or "today-details")
     RenderTodayDetails(320, 700);
     RenderTodayDetails(360, 800);
     RenderTodayDetails(412, 915);
+    RenderTodayDetails(900, 720);
     RenderTodayDetails(1100, 720);
 }
 // O carrossel da próxima notificação (spec Carrossel_de_notificacoes_v1 §4) vem no all e, sozinho, no
@@ -743,6 +744,9 @@ void RenderTodayDetails(int width, int height)
     Pump();
     // Antes, o cartão (ou a linha) da meta rolado até a vista, com o indicador "1 de 3 etapas" (spec §4.6)
     var english = today.Goals.Single(g => g.HasSteps);
+    // Conforme o dia da semana, a amostra já a traz cumprida: a captura abre a vista em que ela está
+    today.ShowCompleted = english.IsMet;
+    Pump();
     window.GetVisualDescendants().OfType<Border>()
         .Single(b => (b.Classes.Contains("today") || b.Classes.Contains("today-row")) && b.DataContext == english).BringIntoView();
     Pump();

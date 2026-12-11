@@ -101,7 +101,7 @@
                 </Viewbox>
               </Border>
 
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+              <StackPanel x:Name="RowInfoColumn" Grid.Column="1" VerticalAlignment="Center" Spacing="8">
                 <views:TitleBadgePanel Spacing="12">
                   <TextBlock Classes="row-title" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
                              ToolTip.Tip="{Binding Title}" />
@@ -118,7 +118,8 @@
                 </views:TitleBadgePanel>
                 <!-- Só a primeira tag, e "+N" para as outras (decisão 18); depois, o sino com a hora do próximo lembrete,
                      que aparece com o mouse sobre a linha ou o foco nela (decisão 20). A coluna das tags tem a mesma largura
-                     em todas as linhas (SharedSizeGroup): os sinos ficam alinhados -->
+                     em todas as linhas (SharedSizeGroup): os sinos ficam alinhados. Na janela estreita, o indicador de etapas
+                     que não cabe ao lado das tags vai para baixo delas (TagInfoPanel) -->
                 <Grid ColumnSpacing="14">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" SharedSizeGroup="RowTags" />
@@ -130,7 +131,8 @@
                       <Binding Path="HasNextReminder" />
                     </MultiBinding>
                   </Grid.IsVisible>
-                  <views:TodayGoalTags IsVisible="{Binding ShowsInfoLine}" />
+                  <views:TodayGoalTags IsVisible="{Binding ShowsInfoLine}"
+                                       InfoWrapWidth="{Binding #RowInfoColumn.Bounds.Width, Converter={x:Static views:TodayGoalTags.RowWidthConverter}}" />
                   <StackPanel Grid.Column="1" Classes="next-reminder row-reminder" IsVisible="{Binding HasNextReminder}"
                               ToolTip.Tip="Próximo lembrete">
                     <Path Data="{StaticResource IconBell}" />
