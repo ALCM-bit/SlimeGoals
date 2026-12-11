@@ -3,6 +3,7 @@
              xmlns:views="using:SlimeGoals.App.Views"
              xmlns:vm="using:SlimeGoals.App.ViewModels"
              xmlns:services="using:SlimeGoals.Core.Services"
+             xmlns:sys="using:System"
              x:Class="SlimeGoals.App.Views.TodayView"
              x:DataType="vm:TodayPageViewModel"
              views:TodayPageScope.Page="{Binding}">
@@ -100,7 +101,7 @@
                 </Viewbox>
               </Border>
 
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="8">
+              <StackPanel x:Name="RowInfoColumn" Grid.Column="1" VerticalAlignment="Center" Spacing="8">
                 <views:TitleBadgePanel Spacing="12">
                   <TextBlock Classes="row-title" Text="{Binding Title}" TextTrimming="CharacterEllipsis"
                              ToolTip.Tip="{Binding Title}" />
@@ -117,7 +118,8 @@
                 </views:TitleBadgePanel>
                 <!-- Só a primeira tag, e "+N" para as outras (decisão 18); depois, o sino com a hora do próximo lembrete,
                      que aparece com o mouse sobre a linha ou o foco nela (decisão 20). A coluna das tags tem a mesma largura
-                     em todas as linhas (SharedSizeGroup): os sinos ficam alinhados -->
+                     em todas as linhas (SharedSizeGroup): os sinos ficam alinhados. Na janela estreita, o indicador de etapas
+                     que não cabe ao lado das tags vai para baixo delas (TagInfoPanel) -->
                 <Grid ColumnSpacing="14">
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="Auto" SharedSizeGroup="RowTags" />
@@ -129,7 +131,8 @@
                       <Binding Path="HasNextReminder" />
                     </MultiBinding>
                   </Grid.IsVisible>
-                  <views:TodayGoalTags IsVisible="{Binding ShowsInfoLine}" />
+                  <views:TodayGoalTags IsVisible="{Binding ShowsInfoLine}"
+                                       InfoWrapWidth="{Binding #RowInfoColumn.Bounds.Width, Converter={x:Static views:TodayGoalTags.RowWidthConverter}}" />
                   <StackPanel Grid.Column="1" Classes="next-reminder row-reminder" IsVisible="{Binding HasNextReminder}"
                               ToolTip.Tip="Próximo lembrete">
                     <Path Data="{StaticResource IconBell}" />
@@ -464,6 +467,93 @@
       <Setter Property="Background" Value="{DynamicResource Primary}" />
       <Setter Property="Foreground" Value="{DynamicResource OnPrimary}" />
     </Style>
+    <!-- O cartão com uma meta só: uma fileira, cada peça nas duas linhas da grade e centrada na altura; 14 entre sino,
+         texto e "em X min" -->
+    <Style Selector="Viewbox.next-notification-bell">
+      <Setter Property="Grid.Column" Value="1" />
+      <Setter Property="Grid.RowSpan" Value="2" />
+      <Setter Property="Margin" Value="0,0,14,0" />
+    </Style>
+    <Style Selector="Grid.next-notification-label">
+      <Setter Property="Grid.Column" Value="2" />
+    </Style>
+    <Style Selector="Panel.next-notification-pill-slot">
+      <Setter Property="Grid.RowSpan" Value="2" />
+      <Setter Property="Margin" Value="14,0,0,0" />
+    </Style>
+    <!-- Carrossel (spec Carrossel_de_notificacoes_v1 §4), o esboço da spec em todas as formas: em cima o sino sobre a ‹,
+         o rótulo e o "1 de N" sobre a ›; embaixo a ‹, a meta, o "em X min" e a ›, 12 entre as setas e o resto. Numa
+         fileira só não cabe: nem no celular a 320 px, nem ao lado do título na janela padrão do desktop. A mesma folga
+         de 12 em volta (depois dos paddings acima, que ela substitui) -->
+    <Style Selector="Border.next-notification.many">
+      <Setter Property="Padding" Value="12" />
+    </Style>
+    <Style Selector="Border.next-notification.many Grid.next-notification-grid">
+      <Setter Property="RowSpacing" Value="4" />
+    </Style>
+    <Style Selector="Border.next-notification.many Viewbox.next-notification-bell">
+      <Setter Property="Grid.Column" Value="0" />
+      <Setter Property="Grid.RowSpan" Value="1" />
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <!-- A margem da ‹, que divide a coluna com ele: centrado na seta, e não na coluna -->
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="Border.next-notification.many Grid.next-notification-label">
+      <Setter Property="Grid.ColumnSpan" Value="3" />
+    </Style>
+    <Style Selector="Border.next-notification.many Panel.next-notification-pill-slot">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="Grid.RowSpan" Value="1" />
+    </Style>
+    <Style Selector="Button.next-notification-arrow">
+      <Setter Property="Grid.Row" Value="1" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Button.next-notification-arrow.previous">
+      <Setter Property="Margin" Value="0,0,12,0" />
+    </Style>
+    <Style Selector="Button.next-notification-arrow.next">
+      <Setter Property="Margin" Value="12,0,0,0" />
+    </Style>
+    <!-- Desligadas (nas pontas), as setas guardam a caixa e a cor, só mais apagadas (a opacidade do ghost:disabled): as
+         duas pontas do cartão ficam iguais. Só aqui; o ghost:disabled geral fica sem caixa -->
+    <Style Selector="Button.next-notification-arrow:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource Surface2}" />
+      <Setter Property="Foreground" Value="{DynamicResource Text}" />
+    </Style>
+    <!-- "2 de 4" na linha do rótulo, com a fonte dele, centrado sobre a › (como o sino sobre a ‹); algarismos de largura
+         fixa, como a reserva ao lado -->
+    <Style Selector="Panel.next-notification-position">
+      <Setter Property="MinWidth" Value="44" />
+      <Setter Property="Margin" Value="8,0,0,0" />
+    </Style>
+    <Style Selector="Panel.next-notification-position TextBlock">
+      <Setter Property="HorizontalAlignment" Value="Center" />
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Foreground" Value="{DynamicResource Muted}" />
+      <Setter Property="FontFeatures" Value="+tnum" />
+    </Style>
+    <!-- Largura fixa no desktop: as posições invisíveis e a reserva do "em X" só existem lá, e só com as setas -->
+    <Style Selector="ItemsControl.next-notification-widths, ItemsControl.next-notification-pill-reserve">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+    <Style Selector="DockPanel.top Border.next-notification.many ItemsControl.next-notification-widths,
+                     DockPanel.side Border.next-notification.many ItemsControl.next-notification-widths,
+                     DockPanel.top Border.next-notification.many ItemsControl.next-notification-pill-reserve,
+                     DockPanel.side Border.next-notification.many ItemsControl.next-notification-pill-reserve">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <!-- Foco pelo teclado (← e → passam as posições): a borda dos outros controles, de 2 px na cor de destaque. A
+         margem de -1 compensa a borda mais grossa: nem o cartão nem o conteúdo saem do lugar -->
+    <Style Selector="Border.next-notification:focus-visible">
+      <Setter Property="BorderBrush" Value="{DynamicResource PrimarySoft}" />
+      <Setter Property="BorderThickness" Value="2" />
+      <Setter Property="Margin" Value="-1" />
+    </Style>
+    <Style Selector="DockPanel.phone Border.next-notification:focus-visible">
+      <Setter Property="Margin" Value="-1,-1,-1,15" />
+    </Style>
     <Style Selector="Grid.today-list-header">
       <Setter Property="Margin" Value="0,0,0,10" />
     </Style>
@@ -770,7 +860,7 @@
       <!-- Cabeçalho: no desktop, a data embaixo do título e, à direita, o sino (pausa) e a próxima notificação (decisão 18);
            no celular, só o sino à direita do título, e o cartão desce para o começo da rolagem (decisão 25; o code-behind
            muda o cartão de lugar). Numa página estreita, a data quebra linha em vez de passar sob o sino -->
-      <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Classes="today-header">
+      <Grid x:Name="HeaderGrid" DockPanel.Dock="Top" ColumnDefinitions="*,Auto" ColumnSpacing="16" Classes="today-header">
         <StackPanel VerticalAlignment="Center" Spacing="2">
           <TextBlock Classes="page-title" Text="{Binding Title}" />
           <TextBlock Classes="today-date wide-only" Text="{Binding DateText}" TextWrapping="Wrap" />
@@ -792,35 +882,105 @@
             </Button>
           </Panel>
           <Border Classes="today-header-sep" Classes.shown="{Binding ShowNotificationCard}" Classes.skeleton="{Binding IsSkeleton}" />
-          <!-- Com a pausa, o mesmo cartão diz "Lembretes pausados" e troca o "em X min" por "Retomar" (decisões 21 e 25) -->
+          <!-- Com a pausa, o mesmo cartão diz "Lembretes pausados" e troca o "em X min" por "Retomar" (decisões 21 e 25).
+               Com mais de uma meta com lembrete, é um carrossel (spec Carrossel_de_notificacoes_v1 §4): ‹ e › nas bordas,
+               "1 de N" na linha do rótulo, ← e → com o foco no cartão e o deslizar do dedo (code-behind) -->
           <Border x:Name="NotificationCard" Classes="next-notification" Classes.shown="{Binding ShowNotificationCard}"
-                  Classes.skeleton="{Binding IsSkeleton}">
-            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
-              <Viewbox Width="20" Height="20" VerticalAlignment="Center">
+                  Classes.skeleton="{Binding IsSkeleton}" Classes.many="{Binding HasManyNotifications}" Focusable="{Binding HasManyNotifications}"
+                  AutomationProperties.Name="Próxima notificação" KeyDown="OnNotificationCardKeyDown"
+                  SwipeGesture="OnNotificationCardSwipe">
+            <Border.GestureRecognizers>
+              <SwipeGestureRecognizer CanHorizontallySwipe="True" CanVerticallySwipe="False" Threshold="40" />
+            </Border.GestureRecognizers>
+            <!-- Uma grade só, de duas linhas (rótulo; meta e quando). Com uma meta, uma fileira: sino, texto e "em X min",
+                 centrados na altura. Com as setas, o esboço da spec: em cima o sino (sobre a ‹), o rótulo e o "1 de N"
+                 (sobre a ›); embaixo a ‹, a meta, o "em X min" e a ›. Os lugares que mudam vêm dos estilos -->
+            <Grid Classes="next-notification-grid" ColumnDefinitions="Auto,Auto,*,Auto,Auto" RowDefinitions="Auto,Auto"
+                  VerticalAlignment="Center">
+              <Button Classes="ghost icon next-notification-arrow previous" IsVisible="{Binding HasManyNotifications}"
+                      Command="{Binding ShowPreviousNotificationCommand}" Click="OnNotificationArrowClick"
+                      AutomationProperties.Name="Ver notificação anterior" ToolTip.Tip="Ver notificação anterior">
+                <Path Classes="btn-icon" Data="{StaticResource IconChevronLeft}" />
+              </Button>
+              <Viewbox Classes="next-notification-bell" Width="20" Height="20" VerticalAlignment="Center">
                 <Canvas Width="24" Height="24">
                   <Path Classes="next-notification-icon" Data="{StaticResource IconBell}" IsVisible="{Binding !IsPaused}" />
                   <Path Classes="next-notification-icon" Data="{StaticResource IconBellOff}" IsVisible="{Binding IsPaused}" />
                 </Canvas>
               </Viewbox>
-              <!-- Rótulo, meta e quando ("Hoje às 11:34", "Amanhã às 08:00"); o "em X min" só para um lembrete de hoje
-                   (decisão 19). No celular estreito nada é cortado: o texto termina em reticências e "Lembretes pausados"
-                   quebra linha; no desktop o cartão tem a largura do texto e nada disso acontece -->
-              <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+              <!-- Rótulo e, à direita, "2 de 4"; a reserva invisível tem a largura do maior número ("4 de 4") -->
+              <Grid Classes="next-notification-label" ColumnDefinitions="*,Auto">
                 <TextBlock Text="Próxima notificação" FontSize="12" Foreground="{DynamicResource Muted}"
-                           TextTrimming="CharacterEllipsis" />
-                <TextBlock Classes="next-notification-title" Text="{Binding NextNotificationTitle}" FontSize="16"
-                           FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
-                <TextBlock Text="Lembretes pausados" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
-                           IsVisible="{Binding IsPaused}" />
-                <TextBlock Text="{Binding NextNotificationWhen}" FontSize="12" Foreground="{DynamicResource Muted}"
-                           TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
-              </StackPanel>
-              <Border Grid.Column="2" Classes="next-notification-pill" IsVisible="{Binding HasNextNotificationIn}">
-                <TextBlock Text="{Binding NextNotificationIn}" />
-              </Border>
-              <Button Grid.Column="2" Classes="next-notification-pill" Content="Retomar" VerticalAlignment="Center"
-                      IsVisible="{Binding IsPaused}" Command="{Binding TogglePauseCommand}"
-                      AutomationProperties.Name="Retomar lembretes" ToolTip.Tip="Retomar lembretes" />
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                <Panel Grid.Column="1" Classes="next-notification-position" IsVisible="{Binding HasManyNotifications}">
+                  <TextBlock Text="{Binding Notifications.Count, StringFormat='{}{0} de {0}'}" Opacity="0"
+                             AutomationProperties.AccessibilityView="Raw" />
+                  <TextBlock Text="{Binding NotificationPositionText}" />
+                </Panel>
+              </Grid>
+              <!-- Meta e quando ("Hoje às 11:34", "Amanhã às 08:00"); o "em X min" só para um lembrete de hoje (decisão
+                   19). No celular estreito nada é cortado: o texto termina em reticências e "Lembretes pausados" quebra
+                   linha; no desktop o cartão tem a largura do texto e nada disso acontece -->
+              <Panel Grid.Column="2" Grid.Row="1" Margin="0,1,0,0" VerticalAlignment="Center">
+                <StackPanel Spacing="1">
+                  <TextBlock Classes="next-notification-title" Text="{Binding NextNotificationTitle}" FontSize="16"
+                             FontWeight="SemiBold" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
+                  <TextBlock Text="Lembretes pausados" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap"
+                             IsVisible="{Binding IsPaused}" />
+                  <TextBlock Text="{Binding NextNotificationWhen}" FontSize="12" Foreground="{DynamicResource Muted}"
+                             TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsPaused}" />
+                </StackPanel>
+                <!-- Desktop: todas as posições empilhadas e invisíveis, para a coluna ter a largura da mais larga e as
+                     setas não mudarem de lugar ao passar por elas. No celular o cartão já tem a largura da página -->
+                <ItemsControl Classes="next-notification-widths" ItemsSource="{Binding Notifications}" Opacity="0"
+                              IsHitTestVisible="False" Focusable="False" AutomationProperties.AccessibilityView="Raw">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <Panel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:NotificationItem">
+                      <StackPanel Spacing="1" AutomationProperties.AccessibilityView="Raw">
+                        <TextBlock Classes="next-notification-title" Text="{Binding Title}" FontSize="16"
+                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding When}" FontSize="12" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </Panel>
+              <Panel Grid.Column="3" Classes="next-notification-pill-slot" VerticalAlignment="Center">
+                <!-- Desktop: as pílulas "em X" de todas as posições de hoje, empilhadas e invisíveis, para a coluna ter a
+                     largura da mais larga e o cartão não mudar de largura entre uma posição com "em X" e outra sem -->
+                <ItemsControl Classes="next-notification-pill-reserve" ItemsSource="{Binding NotificationInTexts}"
+                              Opacity="0" IsHitTestVisible="False" Focusable="False"
+                              AutomationProperties.AccessibilityView="Raw">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <Panel />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="sys:String">
+                      <Border Classes="next-notification-pill" AutomationProperties.AccessibilityView="Raw">
+                        <TextBlock Text="{Binding}" />
+                      </Border>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <Border Classes="next-notification-pill" HorizontalAlignment="Right" IsVisible="{Binding HasNextNotificationIn}">
+                  <TextBlock Text="{Binding NextNotificationIn}" />
+                </Border>
+                <Button Classes="next-notification-pill" Content="Retomar" VerticalAlignment="Center"
+                        IsVisible="{Binding IsPaused}" Command="{Binding TogglePauseCommand}"
+                        AutomationProperties.Name="Retomar lembretes" ToolTip.Tip="Retomar lembretes" />
+              </Panel>
+              <Button Grid.Column="4" Classes="ghost icon next-notification-arrow next" IsVisible="{Binding HasManyNotifications}"
+                      Command="{Binding ShowNextNotificationCommand}" Click="OnNotificationArrowClick"
+                      AutomationProperties.Name="Ver notificação seguinte" ToolTip.Tip="Ver notificação seguinte">
+                <Path Classes="btn-icon" Data="{StaticResource IconChevronRight}" />
+              </Button>
             </Grid>
           </Border>
         </StackPanel>

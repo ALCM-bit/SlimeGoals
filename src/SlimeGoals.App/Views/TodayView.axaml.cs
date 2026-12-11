@@ -28,6 +28,8 @@ public partial class TodayView : UserControl
         // Depois do Click do botão solto (que roda na bolha, antes de chegar aqui).
         AddHandler(PointerReleasedEvent, OnPointerReleasedAfterClick, RoutingStrategies.Bubble, handledEventsToo: true);
         SizeChanged += (_, e) => ApplyLayout(e.NewSize.Width);
+        HeaderGrid.SizeChanged += (_, _) => FitNotificationCard();
+        HeaderTools.SizeChanged += (_, _) => FitNotificationCard();
     }
 
     private TodayLayoutMode? _mode;
@@ -56,6 +58,32 @@ public partial class TodayView : UserControl
         // A faixa de sincronização: no celular, no alto da rolagem, acima do cartão; no desktop, no alto da coluna da
         // lista (spec Abertura e sincronização §4). Também uma só, que troca de pai.
         MoveTo(SyncBandBox, mode == TodayLayoutMode.Phone ? SyncBandSlot : SyncBandMainSlot);
+        FitNotificationCard();
+    }
+
+    /// <summary>
+    /// O que o cabeçalho do desktop guarda para o título e a data, ao lado do sino e do cartão: "Hoje" e a data em até
+    /// duas linhas ("Quarta-feira, 18 de" / "dezembro").
+    /// </summary>
+    private const double HeaderTitleMinWidth = 140;
+
+    /// <summary>
+    /// No desktop, o cartão da próxima notificação fica com a largura que pede (com o carrossel, a da posição mais
+    /// larga, e a meta até o limite de hoje), mas nunca aperta o título e a data abaixo de
+    /// <see cref="HeaderTitleMinWidth"/>: numa janela estreita (900 px com a barra lateral aberta), ele encolhe e a meta
+    /// termina em reticências. A grade do cabeçalho mede a coluna Auto sem limite, então o limite vem daqui. No celular o
+    /// cartão está na rolagem, na largura da página, e não tem limite.
+    /// </summary>
+    private void FitNotificationCard()
+    {
+        if (_mode is null or TodayLayoutMode.Phone || HeaderGrid.Bounds.Width <= 0)
+        {
+            NotificationCard.MaxWidth = double.PositiveInfinity;
+            return;
+        }
+        var others = HeaderTools.Children.Where(c => c != NotificationCard && c.IsVisible)
+            .Sum(c => c.Bounds.Width + c.Margin.Left + c.Margin.Right + HeaderTools.Spacing);
+        NotificationCard.MaxWidth = Math.Max(0, HeaderGrid.Bounds.Width - HeaderGrid.ColumnSpacing - HeaderTitleMinWidth - others);
     }
 
     private static void MoveTo(Control control, Panel host)
@@ -148,6 +176,58 @@ public partial class TodayView : UserControl
             || DataContext is not TodayPageViewModel page || !TodayCardTap.OpensDetails(source, card))
             return;
         page.OpenDetailsCommand.Execute(item);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// ← e → com o foco no cartão da próxima notificação (ou numa das setas dele) passam pelas posições, como as setas
+    /// (spec Carrossel_de_notificacoes_v1 §4). Nas pontas a tecla não faz nada, mas fica com o cartão: não leva o foco
+    /// para outro controle.
+    /// </summary>
+    private void OnNotificationCardKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Left or Key.Right) || e.KeyModifiers != KeyModifiers.None
+            || DataContext is not TodayPageViewModel { HasManyNotifications: true } page)
+            return;
+        var command = e.Key == Key.Left ? page.ShowPreviousNotificationCommand : page.ShowNextNotificationCommand;
+        if (command.CanExecute(null))
+            command.Execute(null);
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// Enter ou espaço na seta que leva à ponta desliga a seta com o foco nela, e o foco sairia do cartão: ele volta para
+    /// o cartão, do mesmo jeito que chegou à seta (pelo teclado, com o anel à vista; pelo toque, sem). O Click vem antes
+    /// do comando, então a conferência espera ele rodar.
+    /// </summary>
+    private void OnNotificationArrowClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { IsFocused: true } arrow)
+            return;
+        var method = arrow.Classes.Contains(":focus-visible") ? NavigationMethod.Tab : NavigationMethod.Pointer;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (!arrow.IsEffectivelyEnabled)
+                NotificationCard.Focus(method);
+        });
+    }
+
+    // O deslize em andamento: o reconhecedor manda um evento a cada movimento do dedo, e o cartão passa uma posição só.
+    private int? _notificationSwipe;
+
+    /// <summary>
+    /// Arrastar o dedo no cartão para a esquerda mostra a seguinte; para a direita, a anterior (spec §4). O reconhecedor
+    /// só começa depois de 40 px na horizontal e não liga para o mouse: o toque curto e o clique nas setas ficam como estão.
+    /// </summary>
+    private void OnNotificationCardSwipe(object? sender, SwipeGestureEventArgs e)
+    {
+        if (e.Id == _notificationSwipe || e.SwipeDirection is not (SwipeDirection.Left or SwipeDirection.Right)
+            || DataContext is not TodayPageViewModel { HasManyNotifications: true } page)
+            return;
+        _notificationSwipe = e.Id;
+        var command = e.SwipeDirection == SwipeDirection.Left ? page.ShowNextNotificationCommand : page.ShowPreviousNotificationCommand;
+        if (command.CanExecute(null))
+            command.Execute(null);
         e.Handled = true;
     }
 

@@ -3,48 +3,49 @@
              xmlns:views="using:SlimeGoals.App.Views"
              xmlns:vm="using:SlimeGoals.App.ViewModels"
              x:Class="SlimeGoals.App.Views.TodayGoalTags"
+             x:Name="Root"
              x:DataType="vm:TodayGoalViewModel">
   <!-- Só a primeira tag, e "+N" para as outras (decisões 18 e 19). O "+N" abre um balão com todas as tags da meta;
        é um botão, para o teclado chegar nele. Depois dos chips, o indicador de etapas ou de descrição
-       (specs/Descricao_e_etapas_v1.md §4.6): meta sem tags e com etapas tem a linha só com ele.
+       (specs/Descricao_e_etapas_v1.md §4.6): meta sem tags e com etapas tem a linha só com ele. Sem
+       lugar ao lado das tags, o indicador desce para baixo delas (TagInfoPanel).
        Usado pelo cartão (celular) e pela linha (desktop). O estilo Button.more-tags está no TodayView. -->
-  <StackPanel Orientation="Horizontal" Spacing="8">
-    <!-- O chip num painel: o DataContext dele é a tag, e a visibilidade vem da meta -->
-    <Panel IsVisible="{Binding HasTags}" VerticalAlignment="Center">
+  <views:TagInfoPanel WrapWidth="{Binding #Root.InfoWrapWidth}">
+    <StackPanel Orientation="Horizontal" Spacing="8" IsVisible="{Binding HasTags}">
       <views:TagChip Classes="small" DataContext="{Binding PrimaryTag}" IsHitTestVisible="False" Focusable="False"
                      VerticalAlignment="Center" />
-    </Panel>
-    <Button Classes="more-tags" IsVisible="{Binding HasMoreTags}" AutomationProperties.Name="{Binding TagsText}"
-            ToolTip.Tip="Ver todas as tags">
-      <TextBlock Classes="more-tags" Text="{Binding MoreTagsText}" />
-      <Button.Flyout>
-        <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="tags-flyout">
-          <StackPanel Spacing="10" MaxWidth="320">
-            <TextBlock Text="Tags da meta" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" />
-            <ItemsControl ItemsSource="{Binding Tags}">
-              <ItemsControl.ItemsPanel>
-                <ItemsPanelTemplate>
-                  <WrapPanel ItemSpacing="6" LineSpacing="6" />
-                </ItemsPanelTemplate>
-              </ItemsControl.ItemsPanel>
-              <ItemsControl.ItemTemplate>
-                <DataTemplate x:DataType="vm:TagChipViewModel">
-                  <Border Background="{DynamicResource Surface2}" BorderBrush="{DynamicResource Border}"
-                          BorderThickness="1" CornerRadius="999" Padding="10,4">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                      <Ellipse Width="8" Height="8" VerticalAlignment="Center"
-                               Fill="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
-                      <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold"
-                                 VerticalAlignment="Center" />
-                    </StackPanel>
-                  </Border>
-                </DataTemplate>
-              </ItemsControl.ItemTemplate>
-            </ItemsControl>
-          </StackPanel>
-        </Flyout>
-      </Button.Flyout>
-    </Button>
+      <Button Classes="more-tags" IsVisible="{Binding HasMoreTags}" AutomationProperties.Name="{Binding TagsText}"
+              ToolTip.Tip="Ver todas as tags">
+        <TextBlock Classes="more-tags" Text="{Binding MoreTagsText}" />
+        <Button.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="tags-flyout">
+            <StackPanel Spacing="10" MaxWidth="320">
+              <TextBlock Text="Tags da meta" FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource Muted}" />
+              <ItemsControl ItemsSource="{Binding Tags}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <WrapPanel ItemSpacing="6" LineSpacing="6" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="vm:TagChipViewModel">
+                    <Border Background="{DynamicResource Surface2}" BorderBrush="{DynamicResource Border}"
+                            BorderThickness="1" CornerRadius="999" Padding="10,4">
+                      <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                                 Fill="{Binding Color, Converter={StaticResource GoalColorBrush}, ConverterParameter=Fg}" />
+                        <TextBlock Text="{Binding DisplayName}" FontSize="13" FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Flyout>
+        </Button.Flyout>
+      </Button>
+    </StackPanel>
     <!-- O sinal visível de que o toque no cartão abre os detalhes; nada depende do mouse -->
     <StackPanel Classes="goal-info" IsVisible="{Binding HasSteps}">
       <Path Data="{StaticResource IconChecklist}" />
@@ -54,5 +55,5 @@
       <Path Data="{StaticResource IconNote}" />
       <TextBlock Text="Descrição" />
     </StackPanel>
-  </StackPanel>
+  </views:TagInfoPanel>
 </UserControl>

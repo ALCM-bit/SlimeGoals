@@ -355,11 +355,13 @@ public sealed class TodayPhoneTests
         var card = Card(view);
         var inner = new Rect(card.Bounds.Size).Deflate(card.BorderThickness).Deflate(card.Padding);
         var icon = card.GetVisualDescendants().OfType<Viewbox>().First(v => v.IsEffectivelyVisible);
+        // O texto: a linha do rótulo e, embaixo, a meta e o quando (na grade do cartão, duas linhas).
+        var label = card.GetVisualDescendants().OfType<Grid>().Single(g => g.Classes.Contains("next-notification-label"));
         var text = card.GetVisualDescendants().OfType<StackPanel>().First(s => s.IsEffectivelyVisible);
         var pill = card.GetVisualDescendants().OfType<Control>()
             .Single(c => c.Classes.Contains("next-notification-pill") && c.IsEffectivelyVisible);
         var iconRect = RectIn(icon, card);
-        var textRect = RectIn(text, card);
+        var textRect = RectIn(label, card).Union(RectIn(text, card));
         var pillRect = RectIn(pill, card);
 
         textRect.Center.Y.Should().BeApproximately(iconRect.Center.Y, 1, "texto e ícone centrados");
@@ -369,7 +371,7 @@ public sealed class TodayPhoneTests
         pillRect.Left.Should().BeGreaterThanOrEqualTo(inner.Left);
         RectIn(card, view).Right.Should().BeApproximately(RectIn(Hero(view), view).Right, 1);
         // Nenhum texto do cartão é cortado: cabe, termina em reticências ou quebra linha.
-        foreach (var line in text.GetVisualChildren().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible))
+        foreach (var line in label.GetVisualChildren().Concat(text.GetVisualChildren()).OfType<TextBlock>().Where(t => t.IsEffectivelyVisible))
             line.TextLayout.Width.Should().BeLessThanOrEqualTo(line.Bounds.Width + 0.5, $"\"{line.Text}\" não pode ser cortado");
 
         if (!paused)

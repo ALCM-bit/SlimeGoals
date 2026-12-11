@@ -18,9 +18,9 @@ using SlimeGoals.Sync;
 using ScrollViewer = Avalonia.Controls.ScrollViewer;
 using Window = Avalonia.Controls.Window;
 
-if (args.Length < 1 || args.Length > 2 || (args.Length == 2 && args[1] is not ("phone" or "desktop" or "all" or "mascot" or "narrow" or "time" or "account" or "mini" or "sync-warning" or "today-filter" or "today-details" or "goal-edit-steps" or "wide" or "seed" or "sidebar" or "loading")))
+if (args.Length < 1 || args.Length > 2 || (args.Length == 2 && args[1] is not ("phone" or "desktop" or "all" or "mascot" or "narrow" or "time" or "account" or "mini" or "sync-warning" or "today-filter" or "today-details" or "goal-edit-steps" or "wide" or "seed" or "sidebar" or "loading" or "today-notifications")))
 {
-    Console.Error.WriteLine("Uso: dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|today-details|goal-edit-steps|wide|sidebar|loading]");
+    Console.Error.WriteLine("Uso: dotnet run --project tools/SlimeGoals.Render -- <pasta-saída> [phone|desktop|all|mascot|narrow|time|account|mini|sync-warning|today-filter|today-details|goal-edit-steps|wide|sidebar|loading|today-notifications]");
     Console.Error.WriteLine("     dotnet run --project tools/SlimeGoals.Render -- <XDG_DATA_HOME de desenvolvimento> seed");
     return 1;
 }
@@ -134,7 +134,19 @@ if (which is "all" or "today-details")
     RenderTodayDetails(320, 700);
     RenderTodayDetails(360, 800);
     RenderTodayDetails(412, 915);
+    RenderTodayDetails(900, 720);
     RenderTodayDetails(1100, 720);
+}
+// O carrossel da próxima notificação (spec Carrossel_de_notificacoes_v1 §4) vem no all e, sozinho, no
+// today-notifications: a primeira posição e a segunda
+if (which is "all" or "today-notifications")
+{
+    RenderTodayNotifications(320, 700);
+    RenderTodayNotifications(360, 760);
+    RenderTodayNotifications(412, 915);
+    // A janela mais estreita do desktop (MinWidth 900): o cartão ao lado do título e da data
+    RenderTodayNotifications(900, 720);
+    RenderTodayNotifications(1100, 720);
 }
 if (which == "sync-warning")
 {
@@ -732,6 +744,9 @@ void RenderTodayDetails(int width, int height)
     Pump();
     // Antes, o cartão (ou a linha) da meta rolado até a vista, com o indicador "1 de 3 etapas" (spec §4.6)
     var english = today.Goals.Single(g => g.HasSteps);
+    // Conforme o dia da semana, a amostra já a traz cumprida: a captura abre a vista em que ela está
+    today.ShowCompleted = english.IsMet;
+    Pump();
     window.GetVisualDescendants().OfType<Border>()
         .Single(b => (b.Classes.Contains("today") || b.Classes.Contains("today-row")) && b.DataContext == english).BringIntoView();
     Pump();
@@ -747,6 +762,51 @@ void RenderTodayDetails(int width, int height)
     var goalId = today.Details!.Card.Goal.Id;
     foreach (var step in today.Details.Steps.Skip(1))
         sample.StepChecks.SetAsync(goalId, step.Id, false).GetAwaiter().GetResult();
+    window.Close();
+
+    void Capture(string name)
+    {
+        var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("Sem quadro para capturar.");
+        var path = Path.Combine(outDir, name);
+        using (var stream = File.Create(path))
+        {
+#pragma warning disable CS0618 // a sobrecarga nova exige opções de codificação que não importam aqui
+            frame.Save(stream);
+#pragma warning restore CS0618
+        }
+        Console.WriteLine(path);
+    }
+}
+
+// O Hoje com o carrossel da próxima notificação: a primeira posição (today-notifications), a segunda
+// (today-notifications-middle), que no desktop tem de ter a mesma largura do cartão, e a da meta de título longo
+// (today-notifications-long). Volta à primeira no fim.
+void RenderTodayNotifications(int width, int height)
+{
+    var shell = sample.CreateShell(width < 720);
+    var window = new Window { Width = width, Height = height, Content = new ShellView { DataContext = shell } };
+    window.Show();
+    var today = shell.Pages.OfType<TodayPageViewModel>().Single();
+    shell.CurrentPage = today;
+    Pump();
+    if (!today.HasManyNotifications)
+        throw new InvalidOperationException("A amostra precisa de mais de uma meta com lembrete para o carrossel.");
+    Console.WriteLine($"{width}: {today.NotificationPositionText}");
+    Capture($"today-notifications-{width}.png");
+    today.ShowNextNotificationCommand.Execute(null);
+    Pump();
+    Capture($"today-notifications-middle-{width}.png");
+    // A posição da meta de título longo ("Aula de inglês com a professora…"), se ela tiver lembrete pela frente
+    while (today.NextNotificationTitle?.StartsWith("Aula de inglês", StringComparison.Ordinal) != true && today.CanShowNextNotification)
+        today.ShowNextNotificationCommand.Execute(null);
+    if (today.NextNotificationTitle?.StartsWith("Aula de inglês", StringComparison.Ordinal) == true)
+    {
+        Pump();
+        Capture($"today-notifications-long-{width}.png");
+    }
+    while (today.CanShowPreviousNotification)
+        today.ShowPreviousNotificationCommand.Execute(null);
+    Pump();
     window.Close();
 
     void Capture(string name)

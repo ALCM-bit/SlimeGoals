@@ -1219,6 +1219,210 @@ public class TodayPageViewModelTests
         (page.NextNotificationWhen, page.HasReminderToday).Should().Be(("Hoje às 08:00", true));
     }
 
+    private Task<Goal> CreateAt(string title, int hour) =>
+        GoalService.CreateAsync(new GoalDraft(title, Recurrence.Daily, 1, "book", GoalColor.Purple, 60,
+            new TimeOnly(hour, 0), new TimeOnly(20, 0), WeekDays.All, null, null, Measure.Completion, null));
+
+    /// <summary>Quinta, 07:00, com Água às 08:00, Leitura às 09:00 e Corrida às 10:00.</summary>
+    private async Task<Goal[]> CreateCarouselGoals()
+    {
+        var agua = await CreateAt("Água", 8);
+        var leitura = await CreateAt("Leitura", 9);
+        var corrida = await CreateAt("Corrida", 10);
+        _time.Advance(TimeSpan.FromHours(19));
+        return [agua, leitura, corrida];
+    }
+
+    [Fact]
+    public async Task Notifications_carousel_starts_at_the_earliest()
+    {
+        await CreateCarouselGoals();
+
+        var page = await Loaded();
+
+        (page.NotificationPositionText, page.NextNotificationTitle, page.HasManyNotifications).Should()
+            .Be(("1 de 3", "Água", true));
+        (page.CanShowPreviousNotification, page.CanShowNextNotification).Should().Be((false, true));
+        page.Notifications.Select(n => n.Title).Should().Equal("Água", "Leitura", "Corrida");
+    }
+
+    // A View reserva a largura da pílula "em X" pela mais larga das posições de verdade, e não por um "em 23 h 59 min".
+    [Fact]
+    public async Task Notification_in_texts_list_the_today_positions_only()
+    {
+        // Das 05:00 às 06:00: às 07:00 o próximo disparo já é amanhã, sem "em X".
+        await GoalService.CreateAsync(new GoalDraft("Cedo", Recurrence.Daily, 1, "book", GoalColor.Purple, 60,
+            new TimeOnly(5, 0), new TimeOnly(6, 0), WeekDays.All, null, null, Measure.Completion, null));
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        page.Notifications.Should().HaveCount(4);
+
+        page.NotificationInTexts.Should().Equal("em 1 h", "em 2 h", "em 3 h");
+        var before = page.NotificationInTexts;
+        page.ShowNextNotificationCommand.Execute(null);
+        page.NotificationInTexts.Should().BeSameAs(before, "a lista só é trocada quando o texto muda");
+    }
+
+    [Fact]
+    public async Task Show_next_and_previous_move_one_position_without_wrapping()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+
+        page.ShowNextNotificationCommand.Execute(null);
+
+        (page.NotificationPositionText, page.NextNotificationTitle).Should().Be(("2 de 3", "Leitura"));
+        (page.NextNotificationWhen, page.NextNotificationIn).Should().Be(("Hoje às 09:00", "em 2 h"));
+        page.ShowNextNotificationCommand.Execute(null);
+        page.CanShowNextNotification.Should().BeFalse();
+        page.ShowNextNotificationCommand.CanExecute(null).Should().BeFalse();
+        page.ShowPreviousNotificationCommand.Execute(null);
+        page.ShowPreviousNotificationCommand.Execute(null);
+        page.NotificationPositionText.Should().Be("1 de 3");
+        page.ShowPreviousNotificationCommand.CanExecute(null).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Arrow_click_on_a_stale_card_after_every_reminder_fired_does_not_throw()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        page.Deactivate(); // sem o tique de 30 s: o cartão fica velho
+        _time.Advance(TimeSpan.FromHours(5)); // 12:00: já passaram os três disparos de antes
+
+        var act = () => page.ShowNextNotificationCommand.Execute(null);
+
+        act.Should().NotThrow();
+        (page.NotificationPositionText, page.HasNextNotification).Should().Be((null, false));
+    }
+
+    [Fact]
+    public async Task Single_goal_has_no_position_and_no_arrows()
+    {
+        await Create("Água");
+        _time.Advance(TimeSpan.FromHours(19));
+
+        var page = await Loaded();
+
+        (page.NotificationPositionText, page.HasManyNotifications).Should().Be((null, false));
+    }
+
+    [Fact]
+    public async Task Front_position_follows_the_new_earliest_when_it_fires()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+
+        _time.Advance(TimeSpan.FromMinutes(90)); // 08:30: o disparo de Água passou; só o tique de 30 s
+
+        (page.NotificationPositionText, page.NextNotificationTitle).Should().Be(("1 de 2", "Leitura"));
+        page.NextNotificationTitle.Should().Be(page.Notifications[0].Title);
+    }
+
+    // Como os agendadores: o SyncAsync dispara o devido e o aviso de mudança recarrega a página.
+    [Fact]
+    public async Task Goal_that_fires_goes_to_the_end_of_the_carousel()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        _time.Advance(TimeSpan.FromMinutes(90)); // 08:30: o de Água (08:00, de hora em hora) é devido
+        var scheduler = new ReminderService(_goals, _checkins, _timers, _log, _notifications, new ReminderFormatter(), _time, Pause);
+
+        await scheduler.SyncAsync();
+        await page.LoadCommand.ExecuteAsync(null);
+
+        (page.NotificationPositionText, page.NextNotificationTitle).Should().Be(("1 de 3", "Leitura"));
+        page.Notifications.Select(n => n.Title).Should().BeEquivalentTo("Água", "Leitura", "Corrida");
+    }
+
+    // A meta do meio dispara com o cartão nela, entre duas recargas: só o tique de 30 s.
+    [Fact]
+    public async Task Shown_middle_goal_that_fires_returns_to_the_front()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        page.ShowNextNotificationCommand.Execute(null);
+        page.NextNotificationTitle.Should().Be("Leitura");
+
+        _time.Advance(TimeSpan.FromMinutes(150)); // 09:30
+
+        (page.NextNotificationTitle, page.HasManyNotifications, page.NotificationPositionText).Should().Be(("Corrida", false, null));
+    }
+
+    [Fact]
+    public async Task Shown_goal_stays_when_the_order_changes()
+    {
+        var goals = await CreateCarouselGoals();
+        var page = await Loaded();
+        page.ShowNextNotificationCommand.Execute(null);
+        page.NextNotificationTitle.Should().Be("Leitura");
+
+        await GoalService.UpdateAsync(goals[0].Id, new GoalDraft("Água", Recurrence.Daily, 1, "water", GoalColor.Green,
+            60, new TimeOnly(11, 0), new TimeOnly(20, 0), WeekDays.All, null, null, Measure.Completion, null));
+        await page.LoadCommand.ExecuteAsync(null);
+
+        (page.NextNotificationTitle, page.NotificationPositionText).Should().Be(("Leitura", "1 de 3"));
+    }
+
+    [Fact]
+    public async Task Shown_goal_leaving_the_list_returns_to_the_front()
+    {
+        var goals = await CreateCarouselGoals();
+        var page = await Loaded();
+        page.ShowNextNotificationCommand.Execute(null);
+
+        await GoalService.ArchiveAsync(goals[1].Id);
+        await page.LoadCommand.ExecuteAsync(null);
+
+        (page.NotificationPositionText, page.NextNotificationTitle).Should().Be(("1 de 2", "Água"));
+    }
+
+    [Fact]
+    public async Task Activate_returns_to_the_front()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        page.ShowNextNotificationCommand.Execute(null);
+
+        page.Deactivate();
+        page.Activate();
+        await page.LoadCommand.ExecutionTask!;
+
+        page.NotificationPositionText.Should().Be("1 de 3");
+    }
+
+    [Fact]
+    public async Task Pause_hides_the_position_and_resume_opens_at_the_front()
+    {
+        await CreateCarouselGoals();
+        var page = await Loaded();
+        page.ShowNextNotificationCommand.Execute(null);
+        var pause = new ReminderPause(_settings, _time);
+
+        await pause.PauseAsync();
+        await page.LoadCommand.ExecuteAsync(null);
+        (page.HasManyNotifications, page.NotificationPositionText).Should().Be((false, null));
+
+        await pause.ResumeAsync();
+        await page.LoadCommand.ExecuteAsync(null);
+        page.NotificationPositionText.Should().Be("1 de 3");
+    }
+
+    [Fact]
+    public async Task Bell_dot_follows_the_earliest_not_the_shown()
+    {
+        await CreateAt("Água", 8);
+        await GoalService.CreateAsync(new GoalDraft("Cedo", Recurrence.Daily, 1, "book", GoalColor.Purple, 60,
+            new TimeOnly(6, 0), new TimeOnly(7, 0), WeekDays.All, null, null, Measure.Completion, null));
+        _time.Advance(TimeSpan.FromHours(19) + TimeSpan.FromMinutes(30)); // 07:30: Cedo só volta amanhã
+        var page = await Loaded();
+
+        page.ShowNextNotificationCommand.Execute(null);
+
+        (page.NextNotificationTitle, page.NextNotificationWhen).Should().Be(("Cedo", "Amanhã às 06:00"));
+        page.HasReminderToday.Should().BeTrue();
+    }
+
     [Fact]
     public async Task Next_notification_after_today_shows_the_day_and_no_countdown()
     {
