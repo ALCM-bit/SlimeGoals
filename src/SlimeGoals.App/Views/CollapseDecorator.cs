@@ -60,8 +60,9 @@ public sealed class CollapseDecorator : Decorator
     }
 
     /// <summary>
-    /// A caixa entra fechada e esmaecida e abre ao entrar na tela (o cartão que chega à vista aberta). Vale só até ela
-    /// carregar: ligar depois, com a caixa já à vista, não a fecha de novo.
+    /// A caixa entra fechada e esmaecida e abre (o cartão que chega à vista aberta). Vale ao entrar na tela e a cada vez
+    /// que liga: o Hoje reaproveita o cartão, então a caixa que saiu da vista e volta já está carregada. Quem liga é a
+    /// página, só no cartão que acabou de aparecer.
     /// </summary>
     public bool AnimateIn
     {
@@ -113,9 +114,14 @@ public sealed class CollapseDecorator : Decorator
         // sem a transição de volta que ainda andava.
         if (change.Property == IsVisibleProperty)
             Settle(() => { });
-        // O binding que chega depois de a caixa entrar na árvore, ainda antes de ela carregar.
-        else if (change.Property == AnimateInProperty && AnimateIn && this.IsAttachedToVisualTree() && !IsLoaded)
-            Enter();
+        // O binding que chega depois de a caixa entrar na árvore, ou a volta de uma caixa já carregada à vista.
+        else if (change.Property == AnimateInProperty)
+        {
+            if (!AnimateIn)
+                _entered = false;
+            else if (this.IsAttachedToVisualTree())
+                Enter();
+        }
         else if (change.Property == CollapseElapsedProperty && this.IsAttachedToVisualTree() && !IsLoaded)
             Resume();
     }
@@ -167,7 +173,7 @@ public sealed class CollapseDecorator : Decorator
 
     /// <summary>
     /// Fechada e esmaecida sem transição; ao soltar os valores, as transições levam a caixa ao que os estilos pedem. Uma
-    /// vez só por caixa.
+    /// vez por entrada: só volta a valer depois de <see cref="AnimateIn"/> desligar.
     /// </summary>
     private void Enter()
     {

@@ -711,6 +711,172 @@ public class TodayPageViewModelTests
         page.ErrorMessage.Should().BeNull();
     }
 
+    // ---- Recarga sem recriar os cartões: só o que mudou se mexe na tela ----
+
+    [Fact]
+    public async Task Marking_keeps_every_card_and_updates_the_marked_one()
+    {
+        await Create("Água");
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        var before = page.Goals.ToList();
+        var water = Card(page, "Água");
+        var changed = new List<string?>();
+        water.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await page.IncrementCommand.ExecuteAsync(water);
+
+        page.Goals.Should().Equal(before);
+        water.ProgressText.Should().Be("1 de 8 copos hoje");
+        water.Fraction.Should().Be(1d / 8);
+        changed.Should().Contain(nameof(TodayGoalViewModel.ProgressText));
+    }
+
+    [Fact]
+    public async Task Completing_a_goal_keeps_its_card_and_marks_it_met()
+    {
+        await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        var desk = Card(page, "Mesa");
+        var changed = new List<string?>();
+        desk.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await page.CompleteCommand.ExecuteAsync(desk);
+
+        page.Goals.Should().ContainSingle().Which.Should().BeSameAs(desk);
+        (desk.IsMet, desk.InCompleted, desk.IsLeaving).Should().Be((true, true, true));
+        changed.Should().Contain(nameof(TodayGoalViewModel.IsMet));
+    }
+
+    [Fact]
+    public async Task A_change_from_outside_updates_the_cards_in_place()
+    {
+        var water = await Create("Água");
+        var page = await Loaded();
+        var card = Card(page, "Água");
+
+        await CheckinService.AdjustAsync(water.Id, 2);
+        _changes.NotifyChanged();
+        await WaitUntilAsync(() => card.ProgressText == "2 de 8 copos hoje");
+
+        page.Goals.Should().ContainSingle().Which.Should().BeSameAs(card);
+    }
+
+    [Fact]
+    public async Task An_edited_goal_updates_its_card_in_place()
+    {
+        var water = await Create("Água");
+        var page = await Loaded();
+        var card = Card(page, "Água");
+        var changed = new List<string?>();
+        card.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        await GoalService.UpdateAsync(water.Id, new GoalDraft("Água filtrada", Recurrence.Daily, 10, "water",
+            GoalColor.Blue, 60, new TimeOnly(8, 0), new TimeOnly(20, 0), WeekDays.All, null, null, Measure.Quantity,
+            "copos"));
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.Goals.Should().ContainSingle().Which.Should().BeSameAs(card);
+        (card.Title, card.Color, card.ProgressText).Should().Be(("Água filtrada", GoalColor.Blue, "0 de 10 copos hoje"));
+        changed.Should().Contain([nameof(TodayGoalViewModel.Title), nameof(TodayGoalViewModel.Color)]);
+    }
+
+    [Fact]
+    public async Task A_new_goal_gets_a_card_in_creation_order_and_the_others_stay()
+    {
+        await Create("Água");
+        _time.Advance(TimeSpan.FromMinutes(2));
+        await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        var before = page.Goals.ToList();
+
+        // Uma meta que chega (da sincronização, por exemplo) com data de criação entre as duas entra no meio.
+        await _goals.AddAsync(SomeGoal("Ler", Now + TimeSpan.FromMinutes(1)));
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.Goals.Select(g => g.Title).Should().Equal("Água", "Ler", "Mesa");
+        page.Goals[0].Should().BeSameAs(before[0]);
+        page.Goals[2].Should().BeSameAs(before[1]);
+    }
+
+    private static Goal SomeGoal(string title, DateTimeOffset createdAt) => new()
+    {
+        Id = Guid.NewGuid(), Title = title, Recurrence = Recurrence.Daily, Target = 8, Measure = Measure.Quantity,
+        Unit = "copos", Icon = "water", Color = GoalColor.Green, ReminderEveryMinutes = 60,
+        ActiveFrom = new TimeOnly(8, 0), ActiveUntil = new TimeOnly(20, 0), ActiveDays = WeekDays.All,
+        CreatedAt = createdAt, UpdatedAt = createdAt,
+    };
+
+    [Fact]
+    public async Task A_goal_created_later_gets_its_card_at_the_end()
+    {
+        await Create("Água");
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var desk = await Create("Mesa", Measure.Completion, 1);
+        var page = await Loaded();
+        var before = page.Goals.ToList();
+
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Create("Ler");
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.Goals.Select(g => g.Title).Should().Equal("Água", "Mesa", "Ler");
+        page.Goals[0].Should().BeSameAs(before[0]);
+        page.Goals[1].Should().BeSameAs(before[1]);
+        page.Goals[1].Goal.Id.Should().Be(desk.Id);
+    }
+
+    [Fact]
+    public async Task A_deleted_goal_loses_its_card_and_the_others_stay()
+    {
+        await Create("Água");
+        _time.Advance(TimeSpan.FromMinutes(1));
+        var desk = await Create("Mesa", Measure.Completion, 1);
+        _time.Advance(TimeSpan.FromMinutes(1));
+        await Create("Ler");
+        var page = await Loaded();
+        var (water, read) = (Card(page, "Água"), Card(page, "Ler"));
+
+        await GoalService.DeleteAsync(desk.Id);
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.Goals.Should().Equal(water, read);
+    }
+
+    [Fact]
+    public async Task A_reload_still_closes_the_value_panel_on_the_same_card()
+    {
+        await Create("Estudar", Measure.Duration, 3600);
+        var page = await Loaded();
+        var card = Card(page, "Estudar");
+        page.OpenPanelCommand.Execute(card);
+        card.PanelMinutesInput = 30;
+
+        await page.ConfirmPanelCommand.ExecuteAsync(card);
+
+        page.Goals.Should().ContainSingle().Which.Should().BeSameAs(card);
+        (card.IsPanelOpen, card.PanelMinutesInput).Should().Be((false, null));
+        card.ProgressText.Should().Be(Dur("30 min de 1 h hoje"));
+    }
+
+    [Fact]
+    public async Task A_reload_keeps_the_task_being_typed_on_the_same_card()
+    {
+        var study = await Create("Estudar", Measure.Duration, 3600);
+        await Timers.StartAsync(study.Id);
+        var page = await Loaded();
+        var card = Card(page, "Estudar");
+        card.TaskInput = "Capítulo 3";
+
+        _changes.NotifyChanged();
+        await page.LoadCommand.ExecuteAsync(null);
+
+        page.Goals.Should().ContainSingle().Which.Should().BeSameAs(card);
+        card.TaskInput.Should().Be("Capítulo 3");
+        card.HasTaskDraft.Should().BeTrue();
+    }
+
     [Fact]
     public async Task Decrement_at_zero_shows_service_message_and_keeps_total()
     {
@@ -831,16 +997,13 @@ public class TodayPageViewModelTests
         // Como no app: o serviço de registros avisa o notificador a cada gravação.
         var page = NewPage(checkins: new CheckinService(_goals, _checkins, _time, _changes));
         await page.LoadCommand.ExecuteAsync(null);
-        var resets = 0;
-        page.Goals.CollectionChanged += (_, e) =>
-        {
-            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
-                resets++;
-        };
+        // Cada recarga reaplica o filtro de tags uma vez.
+        var reloads = 0;
+        page.Filter.Applied += (_, _) => reloads++;
 
         await page.IncrementCommand.ExecuteAsync(Card(page, "Água"));
 
-        resets.Should().Be(1);
+        reloads.Should().Be(1);
     }
 
     [Fact]
@@ -1763,7 +1926,7 @@ public class TodayPageViewModelTests
         _changes.NotifyChanged(); // como uma sincronização ou outro processo faria
 
         var reloaded = Card(page, "Estudar");
-        reloaded.Should().NotBeSameAs(card);
+        reloaded.Should().BeSameAs(card);
         (reloaded.TaskInput, reloaded.IsSwitchingTask).Should().Be(("Rev", true));
 
         await Timers.StopAsync();
@@ -1903,7 +2066,7 @@ public class TodayPageViewModelTests
         _changes.NotifyChanged();
 
         var reloaded = Card(page, "Estudar");
-        reloaded.Should().NotBeSameAs(card);
+        reloaded.Should().BeSameAs(card);
         (reloaded.IsEditingTask, reloaded.TaskInput).Should().Be((true, "Lei"));
     }
 
@@ -2153,7 +2316,7 @@ public class TodayPageViewModelTests
         _changes.NotifyChanged();
 
         var reloaded = Card(page, "Estudar").Chunks[1];
-        reloaded.Should().NotBeSameAs(english);
+        reloaded.Should().BeSameAs(english, "os registros não mudaram: a lista de trechos fica");
         (reloaded.IsEditing, reloaded.HoursInput, reloaded.MinutesInput, reloaded.NoteInput).Should().Be((true, 1m, 18m, "Inglês"));
     }
 
@@ -2727,7 +2890,7 @@ public class TodayPageViewModelTests
         _changes.NotifyChanged();
         await page.LoadCommand.ExecutionTask!;
         var reloaded = Card(page, "Mesa");
-        reloaded.Should().NotBeSameAs(before);
+        reloaded.Should().BeSameAs(before, "a recarga atualiza o cartão no lugar");
         (reloaded.IsShown, reloaded.IsLeaving, reloaded.IsCollapsing).Should().Be((true, true, false));
         (page.InProgress, page.Completed).Should().Be((1, 0));
 
@@ -2743,10 +2906,11 @@ public class TodayPageViewModelTests
     }
 
     [Fact]
-    public async Task Card_rebuilt_mid_collapse_carries_how_far_the_collapse_went()
+    public async Task Card_carries_how_far_the_collapse_went()
     {
-        // Uma recarga no meio do fechamento recria o cartão: a View precisa saber quanto do fechamento já passou para
-        // continuar de onde parou, e não fechar de uma vez (os cartões de baixo saltariam).
+        // Uma caixa nova no meio do fechamento (a largura troca o layout do celular pelo do desktop e refaz o template)
+        // precisa saber quanto do fechamento já passou para continuar de onde parou, e não fechar de uma vez (os cartões
+        // de baixo saltariam). A recarga mantém o valor em dia.
         await Create("Mesa", Measure.Completion, 1);
         await Create("Água");
         var page = await Loaded();
