@@ -16,9 +16,6 @@ public interface IEmailSender
 /// </summary>
 public sealed class EmailSenderValidator(IHostEnvironment environment) : IValidateOptions<ServerOptions>
 {
-    /// <summary>Mais estrito que o <c>MailboxAddress.Parse</c> do envio: o que passa aqui também passa lá.</summary>
-    private static readonly ParserOptions FromParser = new() { AllowAddressesWithoutDomain = false };
-
     public ValidateOptionsResult Validate(string? name, ServerOptions options)
     {
         if (environment.IsDevelopment())
@@ -37,7 +34,9 @@ public sealed class EmailSenderValidator(IHostEnvironment environment) : IValida
         {
             failures.Add("Com Email:Mode=smtp, Email:Smtp:Host e Email:Smtp:From são obrigatórios.");
         }
-        else if (!MailboxAddress.TryParse(FromParser, email.Smtp.From, out _))
+        // O MailKit 5.1 tornou obsoleta a opção que recusava endereço sem domínio: a checagem fica aqui. O que passa
+        // também passa no MailboxAddress.Parse do envio.
+        else if (!MailboxAddress.TryParse(email.Smtp.From, out var from) || string.IsNullOrEmpty(from.Domain))
         {
             failures.Add("Email:Smtp:From precisa ser um endereço com domínio (Nome <usuario@dominio>).");
         }
