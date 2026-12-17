@@ -107,6 +107,12 @@ public sealed partial class TodayTagFilterViewModel : ObservableObject
             .Select(g => (Name: g.Key, Color: g.First().Color, Count: g.Count()))
             .OrderByDescending(r => r.Count).ThenBy(r => r.Name, StringComparer.Ordinal).ToList();
         _selected.IntersectWith(rows.Select(r => r.Name));
+        // A mesma linha (cada marcação recarrega o Hoje): os chips ficam, com a seleção e a rolagem como estavam.
+        if (Chips.Select(c => (c.Name, c.Color, c.Count)).SequenceEqual(rows.Select(r => (r.Name, r.Color, (int?)r.Count))))
+        {
+            Apply();
+            return;
+        }
         Chips.Clear();
         foreach (var row in rows)
             Chips.Add(new TagChipViewModel(row.Name, row.Color, _selected.Contains(row.Name), row.Count));

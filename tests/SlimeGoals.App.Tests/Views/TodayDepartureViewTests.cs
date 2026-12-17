@@ -1,6 +1,5 @@
 using Avalonia;
 using Avalonia.Animation;
-using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Diagnostics;
@@ -141,53 +140,43 @@ public sealed class TodayDepartureViewTests
     [Theory]
     [InlineData(360)]
     [InlineData(1100)]
-    public Task Card_rebuilt_mid_collapse_continues_where_it_stopped(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    public Task Reload_mid_collapse_keeps_the_card_closing(double width) => HeadlessFluent.Session.Dispatch(async () =>
     {
-        // Uma recarga (outra meta marcada, sincronização) 100 ms depois de o fechamento começar recria o cartão: ele
-        // continua de onde parou, sem fechar de uma vez e sem os cartões de baixo saltarem. O resto da animação anda no
-        // relógio de verdade do headless, que não dá para segurar; por isso o teste não lê o meio do caminho. Ele grava
-        // os valores que o cartão novo assume (o primeiro quadro sai antes de qualquer tique do relógio) e depois espera
-        // o tempo inteiro do fechamento, que só pode ter passado: o fim também não depende de quanto a máquina demora.
+        // Uma recarga (outra meta marcada, sincronização) 100 ms depois de o fechamento começar não recria o cartão: a
+        // mesma caixa segue fechando, sem reabrir nem recomeçar a curva, e os cartões de baixo não saltam. O resto da
+        // animação anda no relógio de verdade do headless, que não dá para segurar; por isso o teste grava os valores
+        // que a caixa assume e depois espera o tempo inteiro do fechamento, que só pode ter passado.
         TodayHarnessContext context = null!;
         var (window, view, page) = await TodayViewHarness.Show(width, c => ThreeOpenWithMesaFirst(context = c));
         await page.CompleteCommand.ExecuteAsync(page.Goals.Single(g => g.Title == "Mesa"));
         context.Time.Advance(UntilCollapse + TimeSpan.FromMilliseconds(100));
         Settle(window);
         var leaving = Decorator(view, "Mesa");
-        // A altura inteira do cartão já concluído (com a margem): no celular ele fica mais baixo que o aberto.
-        var full = leaving.Child!.DesiredSize.Height;
-        var shown = new Dictionary<CollapseDecorator, List<double>>();
-        var heights = new Dictionary<CollapseDecorator, List<double>>();
-        using var opennessTrail = CollapseDecorator.OpennessProperty.Changed.AddClassHandler<CollapseDecorator>(
-            (d, _) => Record(shown, d, d.Openness));
-        using var heightTrail = Visual.BoundsProperty.Changed.AddClassHandler<CollapseDecorator>(
-            (d, _) => Record(heights, d, d.Bounds.Height));
+        leaving.Classes.Should().Contain("collapsing");
+        var shown = new List<double>();
+        using var opennessTrail = CollapseDecorator.OpennessProperty.Changed.AddClassHandler<CollapseDecorator>((d, _) =>
+        {
+            if (d == leaving)
+                shown.Add(d.Openness);
+        });
 
         context.Changes.NotifyChanged();
         await page.LoadCommand.ExecutionTask!;
         Settle(window);
 
-        var rebuilt = Decorator(view, "Mesa");
-        rebuilt.Should().NotBeSameAs(leaving, "a recarga recria o cartão");
-        rebuilt.Classes.Should().Contain("collapsing");
-        var resumed = 1 - new CubicEaseInOut().Ease(100.0 / TodayListMotion.Collapse.TotalMilliseconds);
-        var opened = shown.GetValueOrDefault(rebuilt, []);
-        opened.Should().NotBeEmpty("o cartão novo aparece aberto em parte");
-        opened[0].Should().BeApproximately(resumed, 0.001, "o cartão novo nasce onde o fechamento estava, não fechado");
-        opened.Should().BeInDescendingOrder("depois só fecha");
-        // O arredondamento do layout leva a altura para o pixel inteiro de cima.
-        heights.GetValueOrDefault(rebuilt, []).First(h => h > 0).Should()
-            .BeApproximately(full * resumed, 1, "a altura do primeiro quadro também, e os de baixo não saltam");
-        rebuilt.Transitions!.Cast<TransitionBase>().Select(t => t.Duration).Should()
-            .AllBeEquivalentTo(TodayListMotion.Collapse - TimeSpan.FromMilliseconds(100), "fecha no tempo que falta");
+        Decorator(view, "Mesa").Should().BeSameAs(leaving, "a recarga não recria o cartão");
+        leaving.Classes.Should().Contain("collapsing");
+        shown.Should().BeInDescendingOrder("a caixa só fecha: a recarga não a reabre");
+        leaving.Transitions!.Cast<TransitionBase>().Select(t => t.Duration).Should()
+            .AllBeEquivalentTo(TodayListMotion.Collapse, "a curva do fechamento não recomeça");
 
         // O relógio da transição conta do primeiro tique que ela recebe; depois do fechamento inteiro, terminou.
         Tick();
         Thread.Sleep(TodayListMotion.Collapse);
         Tick();
         Settle(window);
-        rebuilt.Openness.Should().Be(0, "a animação retomada corre na vista e fecha o cartão");
-        rebuilt.Bounds.Height.Should().Be(0);
+        leaving.Openness.Should().Be(0, "a animação corre na vista e fecha o cartão");
+        leaving.Bounds.Height.Should().Be(0);
         return true;
     }, TestContext.Current.CancellationToken);
 
@@ -212,6 +201,46 @@ public sealed class TodayDepartureViewTests
         mesa.Opacity.Should().Be(0);
         var matrix = mesa.RenderTransform!.Value;
         (matrix.M11, matrix.M22, matrix.M31, matrix.M32).Should().Be((0.96, 0.96, 0, -8));
+        return true;
+    }, TestContext.Current.CancellationToken);
+
+    [Theory]
+    [InlineData(360)]
+    [InlineData(1100)]
+    public Task Card_that_left_and_comes_back_grows_in(double width) => HeadlessFluent.Session.Dispatch(async () =>
+    {
+        // A meta concluída aqui saiu para "Concluídas"; desfeita de fora da tela (notificação, outro aparelho), ela volta
+        // a "Em andamento", que está aberta. A caixa é a mesma de antes, já carregada: entra fechada e cresce de novo.
+        TodayHarnessContext context = null!;
+        var (window, view, page) = await TodayViewHarness.Show(width, c => ThreeOpenWithMesaFirst(context = c));
+        var mesa = page.Goals.Single(g => g.Title == "Mesa");
+        await page.CompleteCommand.ExecuteAsync(mesa);
+        context.Time.Advance(TodayListMotion.Departure);
+        Settle(window);
+        var box = Decorator(view, "Mesa");
+        box.IsEffectivelyVisible.Should().BeFalse("terminou de sair");
+        var shown = new List<double>();
+        using var opennessTrail = CollapseDecorator.OpennessProperty.Changed.AddClassHandler<CollapseDecorator>((d, _) =>
+        {
+            if (d == box)
+                shown.Add(d.Openness);
+        });
+
+        await context.CheckinService.AdjustAsync(mesa.Goal.Id, -1, ct: TestContext.Current.CancellationToken);
+        context.Changes.NotifyChanged();
+        Settle(window);
+        await page.LoadCommand.ExecutionTask!;
+        Settle(window);
+
+        Decorator(view, "Mesa").Should().BeSameAs(box);
+        box.IsEffectivelyVisible.Should().BeTrue();
+        shown.Should().NotBeEmpty("o cartão que volta anima a altura");
+        shown[0].Should().Be(0, "entra fechado");
+        Tick();
+        Thread.Sleep(TodayListMotion.Collapse);
+        Tick();
+        Settle(window);
+        (box.Openness, box.Opacity).Should().Be((1, 1), "e termina aberto");
         return true;
     }, TestContext.Current.CancellationToken);
 

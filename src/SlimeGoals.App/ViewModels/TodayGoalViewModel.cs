@@ -7,17 +7,43 @@ using SlimeGoals.Core.Services;
 namespace SlimeGoals.App.ViewModels;
 
 /// <summary>
+/// O que a pessoa digitava no campo da tarefa do cronômetro, guardado através de uma recarga: o texto e se estava
+/// trocando de tarefa (⇄).
+/// </summary>
+public sealed record TaskDraft(string? Input, bool IsSwitching);
+
+/// <summary>
 /// Um cartão da tela Hoje: progresso do período, painel de valor (quantidade e tempo) e cronômetro (tempo).
 /// Estado puro; os comandos ficam no <see cref="TodayPageViewModel"/>, que recebe o cartão como parâmetro.
 /// </summary>
 public sealed partial class TodayGoalViewModel : ObservableObject
 {
-    private readonly ActiveTimer? _timer;
     private readonly TimeProvider _time;
+    private ActiveTimer? _timer;
+    private GoalProgress _saved;
+    private TodayChunkViewModel? _runningChunk;
+    private IReadOnlyList<Checkin> _records = [];
 
     public TodayGoalViewModel(GoalProgress progress, ActiveTimer? timer, TimeProvider time,
         IReadOnlyList<Checkin>? todayCheckins = null, IReadOnlyDictionary<string, GoalColor>? tagColors = null,
         IReadOnlySet<Guid>? checkedSteps = null)
+    {
+        _time = time;
+        _saved = progress;
+        Goal = progress.Goal;
+        Update(progress, timer, todayCheckins, tagColors, checkedSteps);
+    }
+
+    /// <summary>
+    /// Põe no cartão o que a recarga leu, como num cartão novo da mesma meta. A página reaproveita o cartão em vez de
+    /// criar outro, para a tela só trocar os valores: refazer o template de todos os cartões a cada marcação travava a
+    /// interface no celular por quase todo o tempo da barra. O painel de valor e a edição da tarefa voltam ao começo,
+    /// salvo o rascunho da tarefa que a página passa em <paramref name="taskDraft"/>. Ficam com a página: trechos
+    /// abertos, vista, partida, entrada, filtro, próximo lembrete e se o cronômetro pode começar.
+    /// </summary>
+    public void Update(GoalProgress progress, ActiveTimer? timer, IReadOnlyList<Checkin>? todayCheckins = null,
+        IReadOnlyDictionary<string, GoalColor>? tagColors = null, IReadOnlySet<Guid>? checkedSteps = null,
+        TaskDraft? taskDraft = null)
     {
         Goal = progress.Goal;
         CheckedSteps = checkedSteps ?? new HashSet<Guid>();
@@ -25,53 +51,95 @@ public sealed partial class TodayGoalViewModel : ObservableObject
         StepsText = HasSteps
             ? $"{StepsDone} de {Goal.Steps.Count} {(Goal.Steps.Count == 1 ? "etapa" : "etapas")}"
             : null;
-        // Tag que só existe como ligação (ainda não chegou) fica em Purple.
-        Tags = [.. Goal.Tags.Select(n => new TagChipViewModel(n,
-            tagColors is not null && tagColors.TryGetValue(n, out var c) ? c : GoalColor.Purple))];
+        // Tag que só existe como ligação (ainda não chegou) fica em Purple. Sem mudança, os chips ficam os mesmos.
+        var tags = Goal.Tags.Select(n => new TagChipViewModel(n,
+            tagColors is not null && tagColors.TryGetValue(n, out var c) ? c : GoalColor.Purple)).ToList();
+        if (!Tags.Select(t => (t.Name, t.Color)).SequenceEqual(tags.Select(t => (t.Name, t.Color))))
+            Tags = tags;
         _saved = progress;
-        ProgressText = GoalFormatting.Progress(progress);
-        Fraction = FractionOf(progress);
+        Show(progress);
         IsMet = progress.IsMet;
+
         // Só meta de tempo mostra cronômetro no cartão; qualquer outro caso vai para a faixa da página.
-        _timer = timer?.GoalId == Goal.Id && Goal.Measure == Measure.Duration ? timer : null;
-        _time = time;
-        Elapsed = "";
+        var mine = timer?.GoalId == Goal.Id && Goal.Measure == Measure.Duration ? timer : null;
+        if (mine != _timer)
+        {
+            _timer = mine;
+            foreach (var name in TimerProperties)
+                OnPropertyChanged(name);
+        }
+        ResetPanel(open: false);
         if (_timer is { StoppedAt: not null })
         {
             (StoppedHoursInput, StoppedMinutesInput, StoppedSecondsInput) =
-                DurationFields.Split(TimerService.Seconds(_timer, time.GetUtcNow()));
+                DurationFields.Split(TimerService.Seconds(_timer, _time.GetUtcNow()));
             PanelNote = _timer.Task; // a tarefa vira a nota do registro, e a pessoa pode editar
         }
-        TaskInput = TimerTask;
+        else
+            StoppedHoursInput = StoppedMinutesInput = StoppedSecondsInput = null;
+        if (IsTimerRunning && taskDraft is { } draft)
+        {
+            TaskInput = draft.Input;
+            IsSwitchingTask = draft.IsSwitching;
+            // Com nome gravado, o rascunho só fica à vista no modo de edição.
+            IsEditingTask = !draft.IsSwitching && TimerTask is not null;
+        }
+        else
+        {
+            TaskInput = TimerTask;
+            IsSwitchingTask = IsEditingTask = false;
+        }
+        if (!IsTimerRunning)
+            TaskSuggestions = [];
         InCompleted = IsMet && HasNoTimer;
         ShowsInCompleted = InCompleted;
+
         var records = IsDuration ? todayCheckins ?? [] : [];
         HasChunks = records.Count > 0;
         ChunksHeader = $"Hoje · {GoalFormatting.Duration(Math.Max(0, records.Sum(c => c.Amount)))}";
-        if (IsTimerRunning)
-            _runningChunk = TodayChunkViewModel.Running(Goal.Id, _timer!.Task);
-        Chunks = [.. _runningChunk is null ? [] : new[] { _runningChunk }, .. records.Select(TodayChunkViewModel.Of)];
+        var runningTask = IsTimerRunning ? _timer!.Task : null;
+        // Os mesmos registros e o mesmo trecho em andamento: a lista fica, com um editor aberto do jeito que estava.
+        if (!records.SequenceEqual(_records) || IsTimerRunning != (_runningChunk is not null)
+            || (_runningChunk is not null && _runningChunk.Note != runningTask))
+        {
+            _runningChunk = IsTimerRunning ? TodayChunkViewModel.Running(Goal.Id, runningTask) : null;
+            Chunks = [.. _runningChunk is null ? [] : new[] { _runningChunk }, .. records.Select(TodayChunkViewModel.Of)];
+        }
+        _records = records;
+        if (!IsTimerRunning && !IsTimerStopped)
+            Elapsed = "";
         UpdateElapsed();
     }
 
-    private readonly TodayChunkViewModel? _runningChunk;
-    private readonly GoalProgress _saved;
+    /// <summary>O que depende do cronômetro do cartão: muda junto quando ele começa, para, troca de tarefa ou sai.</summary>
+    private static readonly string[] TimerProperties =
+    [
+        nameof(IsTimerRunning), nameof(IsTimerStopped), nameof(HasNoTimer), nameof(StoppedText), nameof(TimerTask),
+        nameof(HasTaskDraft), nameof(ShowsTaskLabel), nameof(ShowsTaskField), nameof(ShowsConfirmTask), nameof(TaskLabel),
+        nameof(ShowsRowPanels),
+    ];
 
     // ---- Trechos de hoje (specs/Tarefas_no_cronometro_v1.md §7.2) ----
     /// <summary>Registros do dia, do mais recente para o mais antigo; com o cronômetro rodando, o trecho dele vem antes.</summary>
-    public IReadOnlyList<TodayChunkViewModel> Chunks { get; }
+    [ObservableProperty] public partial IReadOnlyList<TodayChunkViewModel> Chunks { get; private set; } = [];
     /// <summary>Só meta de tempo com algum registro hoje.</summary>
-    public bool HasChunks { get; }
+    [ObservableProperty] public partial bool HasChunks { get; private set; }
     /// <summary>Soma só dos registros gravados, limitada a 0; o trecho em andamento fica de fora.</summary>
-    public string ChunksHeader { get; }
+    [ObservableProperty] public partial string ChunksHeader { get; private set; } = "";
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowsRowPanels))]
     public partial bool IsChunksOpen { get; set; }
 
-    public Goal Goal { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(Title), nameof(IconKey), nameof(Color), nameof(IsCompletion), nameof(IsQuantity),
+        nameof(IsDuration), nameof(HasSteps), nameof(HasDescriptionOnly), nameof(ShowsInfoLine))]
+    public partial Goal Goal { get; private set; }
 
     /// <summary>Chips pequenos abaixo da barra de progresso.</summary>
-    public IReadOnlyList<TagChipViewModel> Tags { get; }
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasTags), nameof(PrimaryTag), nameof(MoreTagsText), nameof(HasMoreTags),
+        nameof(TagsText), nameof(ShowsInfoLine))]
+    public partial IReadOnlyList<TagChipViewModel> Tags { get; private set; } = [];
     public bool HasTags => Tags.Count > 0;
 
     /// <summary>Na linha do desktop, só a primeira tag aparece (decisão 18); as outras viram "+N".</summary>
@@ -82,12 +150,12 @@ public sealed partial class TodayGoalViewModel : ObservableObject
 
     // ---- Descrição e etapas (specs/Descricao_e_etapas_v1.md §4.6) ----
     /// <summary>Etapas marcadas no período atual (dia ou semana); as de outro período não entram.</summary>
-    public IReadOnlySet<Guid> CheckedSteps { get; }
+    [ObservableProperty] public partial IReadOnlySet<Guid> CheckedSteps { get; private set; } = new HashSet<Guid>();
     public bool HasSteps => Goal.Steps.Count > 0;
-    public int StepsDone { get; }
+    [ObservableProperty] public partial int StepsDone { get; private set; }
 
     /// <summary>Indicador do cartão: "1 de 3 etapas" ("0 de 1 etapa"); nulo sem etapas.</summary>
-    public string? StepsText { get; }
+    [ObservableProperty] public partial string? StepsText { get; private set; }
 
     /// <summary>Meta só com descrição: o indicador é a nota "Descrição".</summary>
     public bool HasDescriptionOnly => !HasSteps && !string.IsNullOrWhiteSpace(Goal.Description);
@@ -109,15 +177,15 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     public bool IsCompletion => Goal.Measure == Measure.Completion;
     public bool IsQuantity => Goal.Measure == Measure.Quantity;
     public bool IsDuration => Goal.Measure == Measure.Duration;
-    [ObservableProperty] public partial string ProgressText { get; private set; }
+    [ObservableProperty] public partial string ProgressText { get; private set; } = "";
     [ObservableProperty] public partial double Fraction { get; private set; }
-    public bool IsMet { get; }
+    [ObservableProperty] public partial bool IsMet { get; private set; }
 
     /// <summary>
     /// Mostra no texto e na barra o total que um ajuste de <paramref name="amount"/> vai deixar, antes de a gravação e a
-    /// recarga do dia terminarem: a barra anda no toque. A recarga troca o cartão pelo gravado; quem chama devolve o valor
-    /// gravado com <see cref="ShowSaved"/> se não houver recarga. Um ajuste que o serviço vai recusar (abaixo de zero,
-    /// conclusão acima de 1) não mexe em nada. O selo "concluída" e a partida para a outra vista esperam a recarga.
+    /// recarga do dia terminarem: a barra anda no toque. A recarga atualiza o cartão com o gravado; quem chama devolve o
+    /// valor gravado com <see cref="ShowSaved"/> se não houver recarga. Um ajuste que o serviço vai recusar (abaixo de
+    /// zero, conclusão acima de 1) não mexe em nada. O selo "concluída" e a partida para a outra vista esperam a recarga.
     /// </summary>
     public void ShowExpected(int amount)
     {
@@ -255,7 +323,7 @@ public sealed partial class TodayGoalViewModel : ObservableObject
     public string TaskLabel => $"▸ {TimerTask}";
     [ObservableProperty] public partial IReadOnlyList<string> TaskSuggestions { get; set; } = [];
 
-    [ObservableProperty] public partial string Elapsed { get; set; }
+    [ObservableProperty] public partial string Elapsed { get; set; } = "";
     [ObservableProperty] public partial decimal? StoppedHoursInput { get; set; }
     [ObservableProperty] public partial decimal? StoppedMinutesInput { get; set; }
     [ObservableProperty] public partial decimal? StoppedSecondsInput { get; set; }

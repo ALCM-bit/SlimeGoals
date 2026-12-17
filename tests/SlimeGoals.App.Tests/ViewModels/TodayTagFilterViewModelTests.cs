@@ -45,6 +45,38 @@ public class TodayTagFilterViewModelTests
     }
 
     [Fact]
+    public void A_refresh_with_the_same_tags_keeps_the_chips()
+    {
+        // Cada marcação recarrega o Hoje: refazer a linha de chips igual a cada toque só custava tempo na tela.
+        var goals = new[] { Card("a", "x"), Card("b", "x", "y") };
+        Refreshed(goals);
+        Toggle("x");
+        var chips = _filter.Chips.ToList();
+        var revealed = 0;
+        _filter.RevealRequested += (_, _) => revealed++;
+
+        Refreshed(goals);
+
+        _filter.Chips.Should().Equal(chips);
+        chips.Single(c => c.Name == "x").IsSelected.Should().BeTrue();
+        revealed.Should().Be(0, "os chips são os mesmos: a rolagem fica onde a pessoa deixou");
+        goals.Select(g => g.IsShown).Should().Equal(true, true);
+    }
+
+    [Fact]
+    public void A_refresh_with_other_counts_rebuilds_the_chips_and_keeps_the_selection()
+    {
+        Refreshed(Card("a", "x"), Card("b", "x", "y"));
+        Toggle("x");
+        var before = _filter.Chips.ToList();
+
+        Refreshed(Card("a", "x"), Card("b", "y"));
+
+        _filter.Chips.Select(c => (c.Name, c.Count, c.IsSelected)).Should().Equal(("x", 1, true), ("y", 1, false));
+        _filter.Chips.Should().NotContain(before);
+    }
+
+    [Fact]
     public void Selecting_two_tags_shows_goals_with_any_of_them()
     {
         var goals = new[] { Card("a", "x"), Card("b", "y"), Card("c", "x", "y"), Card("d", "z"), Card("e") };
@@ -161,7 +193,11 @@ public class TodayTagFilterViewModelTests
         Toggle("y");
         revealed.Should().Equal("z");
 
-        Refreshed(goals); // recarga: os chips são outros; a view mantém a linha se um dos marcados está à vista
+        Refreshed(goals); // recarga com a mesma linha: os chips ficam, e a rolagem também
+        revealed.Should().Equal("z");
+
+        var more = goals.Append(Card("d", "w")).ToArray();
+        Refreshed(more); // a linha mudou: os chips são outros; a view mantém a linha se um dos marcados está à vista
         revealed.Should().Equal("z", "y,z");
 
         _filter.ClearCommand.Execute(null);

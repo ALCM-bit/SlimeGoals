@@ -575,32 +575,43 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
 
             StopTicker();
             // O texto do campo da tarefa sobrevive à recarga (sincronização, outro processo) enquanto for o mesmo cronômetro.
-            var draft = Goals.FirstOrDefault(g => g.HasTaskDraft);
+            var typing = Goals.FirstOrDefault(g => g.HasTaskDraft);
+            var taskDraft = typing is null ? null : new TaskDraft(typing.TaskInput, typing.IsSwitchingTask);
+            var typingEdits = typing?.IsEditingTask ?? false;
             // A lista aberta e o editor de um trecho também sobrevivem à recarga, se o registro ainda existir.
             var openChunks = Goals.Where(g => g.IsChunksOpen).Select(g => g.Goal.Id).ToHashSet();
             var chunkDraft = Goals.SelectMany(g => g.Chunks).FirstOrDefault(c => c.IsEditing);
+            var chunkInputs = chunkDraft is null ? default
+                : (chunkDraft.HoursInput, chunkDraft.MinutesInput, chunkDraft.SecondsInput, chunkDraft.NoteInput, chunkDraft.Error);
             var shownBefore = Goals.Where(g => g.IsShown).Select(g => g.Goal.Id).ToHashSet();
-            Goals.Clear();
+            var previous = Goals.ToDictionary(g => g.Goal.Id);
+            var cards = new List<TodayGoalViewModel>();
             // Em cada vista, a ordem de criação (spec §4): cumprir uma meta não a manda para o fim da lista, e o cartão sai
-            // da vista do lugar em que estava.
+            // da vista do lugar em que estava. A meta que continua na lista fica com o mesmo cartão, só com os valores
+            // novos: a tela não refaz o template dele.
             foreach (var item in snapshot.Goals.OrderBy(g => g.Goal.CreatedAt))
             {
-                var card = new TodayGoalViewModel(item, snapshot.Timer, time,
-                    todayCheckins.Where(c => c.GoalId == item.Goal.Id).ToList(), tagColors,
-                    checkedToday.GetValueOrDefault(item.Goal.Id))
-                {
-                    CanStartTimer = snapshot.Timer is null && session is null,
-                };
+                var records = todayCheckins.Where(c => c.GoalId == item.Goal.Id).ToList();
+                var steps = checkedToday.GetValueOrDefault(item.Goal.Id);
+                var keepTyping = typing is not null && typing.Goal.Id == item.Goal.Id
+                    && snapshot.Timer is { StoppedAt: null } ticking && ticking.GoalId == item.Goal.Id
+                    && (taskDraft!.IsSwitching || typingEdits || TodayGoalViewModel.NormalizeTask(taskDraft.Input) != ticking.Task);
+                if (previous.Remove(item.Goal.Id, out var card))
+                    card.Update(item, snapshot.Timer, records, tagColors, steps, keepTyping ? taskDraft : null);
+                else
+                    card = new TodayGoalViewModel(item, snapshot.Timer, time, records, tagColors, steps);
+                card.CanStartTimer = snapshot.Timer is null && session is null;
                 card.IsChunksOpen = card.HasChunks && openChunks.Contains(card.Goal.Id);
-                if (chunkDraft is not null && card.Chunks.FirstOrDefault(c => c.CheckinId == chunkDraft.CheckinId) is { } same)
+                // A lista de trechos que não mudou continua com o editor aberto; numa lista nova, ele abre de novo.
+                if (chunkDraft is not null && card.Chunks.FirstOrDefault(c => c.CheckinId == chunkDraft.CheckinId) is { } same
+                    && same != chunkDraft)
                 {
                     same.OpenEditor();
-                    (same.HoursInput, same.MinutesInput, same.SecondsInput, same.NoteInput, same.Error) =
-                        (chunkDraft.HoursInput, chunkDraft.MinutesInput, chunkDraft.SecondsInput, chunkDraft.NoteInput,
-                            chunkDraft.Error);
+                    (same.HoursInput, same.MinutesInput, same.SecondsInput, same.NoteInput, same.Error) = chunkInputs;
                 }
-                Goals.Add(card);
+                cards.Add(card);
             }
+            Reconcile(Goals, cards);
             RefreshDetails();
             var arriving = TrackViews(shownBefore, animate: !_settleNextLoad);
             _settleNextLoad = false;
@@ -610,15 +621,6 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
             Enter(arriving.Where(g => g.IsShown).ToList());
             RefreshViewEmpty();
             var running = Goals.FirstOrDefault(g => g.IsTimerRunning);
-            if (draft is not null && running is not null && running.Goal.Id == draft.Goal.Id
-                && (draft.IsSwitchingTask || draft.IsEditingTask
-                    || TodayGoalViewModel.NormalizeTask(draft.TaskInput) != running.TimerTask))
-            {
-                running.TaskInput = draft.TaskInput;
-                running.IsSwitchingTask = draft.IsSwitchingTask;
-                // Com nome gravado, o rascunho só fica à vista no modo de edição.
-                running.IsEditingTask = !draft.IsSwitchingTask && running.TimerTask is not null;
-            }
             FocusBandText = session switch
             {
                 null => null,
@@ -658,6 +660,30 @@ public sealed partial class TodayPageViewModel(ProgressService progress, Checkin
         }
         // Por último: o aviso é só um complemento e não atrasa os cartões das metas.
         await RefreshSyncWarningAsync();
+    }
+
+    /// <summary>
+    /// Deixa <paramref name="list"/> igual a <paramref name="wanted"/> mexendo só no que mudou: tira os cartões que
+    /// saíram, põe os novos e move os que trocaram de lugar. Um cartão que fica no mesmo lugar não gera aviso de coleção.
+    /// </summary>
+    private static void Reconcile(ObservableCollection<TodayGoalViewModel> list, List<TodayGoalViewModel> wanted)
+    {
+        var keep = wanted.ToHashSet();
+        for (var i = list.Count - 1; i >= 0; i--)
+        {
+            if (!keep.Contains(list[i]))
+                list.RemoveAt(i);
+        }
+        for (var i = 0; i < wanted.Count; i++)
+        {
+            if (i < list.Count && ReferenceEquals(list[i], wanted[i]))
+                continue;
+            var at = list.IndexOf(wanted[i]);
+            if (at >= 0)
+                list.Move(at, i);
+            else
+                list.Insert(i, wanted[i]);
+        }
     }
 
     /// <summary>Sem as cores, as tags dos cartões ficam em Purple: o filtro não derruba a tela.</summary>
