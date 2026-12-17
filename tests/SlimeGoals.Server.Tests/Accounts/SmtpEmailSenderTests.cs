@@ -92,6 +92,7 @@ public sealed partial class SmtpEmailSenderTests(PostgresFixture postgres)
     [InlineData("isto não é um endereço")]
     [InlineData("nao-responda")]
     [InlineData("SlimeGoals <nao-responda@>")]
+    [InlineData("SlimeGoals <nao-responda>")]
     public async Task Production_rejects_unparsable_from(string from)
     {
         await using var factory = ServerFactory.Production(postgres, new Dictionary<string, string?> { ["Email:Smtp:From"] = from });
