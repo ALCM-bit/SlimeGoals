@@ -46,6 +46,8 @@ public class AndroidApplication : AvaloniaAndroidApplication<AndroidApplication.
 
     public override void OnCreate()
     {
+        // Antes de tudo, para a falha ao abrir o banco também chegar ao logcat.
+        AndroidTraceLog.Install();
         // Armazenamento privado do app; desinstalar apaga os dados.
         var databasePath = Path.Combine(FilesDir!.AbsolutePath, "slimegoals.db");
         ServiceProvider? services = null;

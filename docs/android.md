@@ -85,6 +85,18 @@ O APK de distribuição é assinado com uma chave sua, que fica fora do reposit�
 
 Gere o APK de novo com o mesmo comando e instale com `adb install -r artifacts/slimegoals-<versão>-android.apk`. Os dados ficam. **Com outra chave, só desinstalando o app, o que apaga os dados.**
 
+## Investigar um erro
+
+O app escreve no log do Android (logcat), com a tag `SlimeGoals`, o que registra: o início de cada processo, com a versão, as linhas do banco que não conseguiu ler, as falhas da sincronização e dos lembretes. Com o celular no cabo:
+
+```bash
+adb -s <serial> logcat -d -v time -s SlimeGoals
+```
+
+O logcat guarda só os últimos minutos do aparelho inteiro; num Samsung, às vezes menos de uma hora. Ligue o cabo logo depois do defeito. Cada linha "Processo iniciado" marca uma abertura do app do zero, por exemplo depois de o Android encerrá-lo em segundo plano.
+
+O log traz o tipo e a pilha de cada falha, sem a mensagem da exceção nem títulos de metas. Só o próprio app, o sistema e quem tem o aparelho no `adb` conseguem lê-lo.
+
 ## Notificações na tela de bloqueio
 
 Os lembretes e o cronômetro têm uma versão para a tela de bloqueio que não mostra a meta nem a tarefa: o lembrete aparece como "Lembrete: Desbloqueie para ver a meta.", com os mesmos botões, e o cronômetro aparece só com "Cronômetro" (ou a fase do Pomodoro) e o tempo. O aviso de fim de bloco do Pomodoro já só mostra a fase e aparece sempre inteiro.
